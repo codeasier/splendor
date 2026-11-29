@@ -763,6 +763,37 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('未开放玩法占位排 · 更多玩法可点 / 未开放格零事件 / 标注敬请期待');
 })();
 
+// 7.18 底栏 8 格：与参考图对齐后新增的「公会 / 活动」两格是纯展示，
+//      绝不能绑事件（和 7.17 同一条原则：点了没反应比不放更糟）。
+(function () {
+  const wxml = read('pages/index/index.wxml');
+  const wxss = read('pages/index/lobby-pixel.wxss');
+  const fails = [];
+  function bad(m) { fails.push(m); }
+
+  const navAt = wxml.indexOf('<view class="guild-nav">');
+  if (navAt < 0) { fail('WXML 缺少 guild-nav 底栏'); return; }
+  // 只取每格的开始标签：是否绑事件只看开始标签，不需要配对内层 view
+  const section = wxml.slice(navAt, wxml.indexOf('<!-- 人数、回合计时', navAt) < 0
+    ? wxml.length : wxml.indexOf('<!-- 人数、回合计时', navAt));
+  const tags = section.match(/<view class="guild-nav-item[^"]*"[^>]*>/g) || [];
+  if (tags.length !== 8) bad('底栏应为 8 格，实际 ' + tags.length + ' 格');
+
+  const locked = tags.filter(function (t) { return t.indexOf('nav-locked') >= 0; });
+  if (locked.length !== 2) bad('应有 2 个未开放展示格，实际 ' + locked.length + ' 个');
+  locked.forEach(function (t) {
+    if (/(bind|catch)(tap|longpress|touchstart|touchend)\s*=/.test(t)) {
+      bad('底栏未开放展示格出现事件绑定 —— 那属于假功能');
+    }
+  });
+  if (!/\.guild-nav-item\.nav-locked\s*\{[^}]*pointer-events:\s*none/.test(wxss)) {
+    bad('底栏未开放展示格必须 pointer-events:none（视觉锁定也要真的不可点）');
+  }
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('底栏 8 格 · 未开放两格零事件 / pointer-events:none');
+})();
+
 let qm;
 while ((qm = reqRe.exec(pageJs)) !== null) {
   const target = path.join(ROOT, 'pages/index', qm[1]);

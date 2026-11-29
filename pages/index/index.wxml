@@ -682,6 +682,23 @@
         </view>
       </view>
 
+      <!-- 货币栏：纯视觉占位，项目没有经济系统，数值固定为 0 且不绑任何事件。
+           只有最右侧齿轮是真实入口（对局设置）。 -->
+      <!-- 真机胶囊在右上，货币栏是唯一会被它压住的常驻元素，按 topRightTop 下移避让。 -->
+      <view class="guild-currency" style="top:{{topRightTop > 6 ? topRightTop : 6}}px;">
+        <view class="guild-currency-cell">
+          <view class="guild-icon icon-coin"></view>
+          <text class="guild-currency-num">0</text>
+        </view>
+        <view class="guild-currency-cell">
+          <view class="guild-icon icon-gem"></view>
+          <text class="guild-currency-num">0</text>
+        </view>
+        <view class="guild-currency-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-currency-settings-hover">
+          <view class="guild-icon icon-settings"></view>
+        </view>
+      </view>
+
       <!-- 已开放玩法以大幅场景卡呈现；人机、建房共用一个模式状态。 -->
       <view class="guild-modes">
         <view class="guild-modes-head">
@@ -726,7 +743,7 @@
         </view>
       </view>
 
-      <view class="guild-panel" style="top:{{topRightTop > 74 ? topRightTop : 74}}px;">
+      <view class="guild-panel">
         <view class="guild-panel-head">
           <view class="guild-detail-crest">
             <view class="guild-detail-crest-inner gem-icon {{home.activeModeGem}}"></view>
@@ -753,14 +770,14 @@
             <text class="guild-quick-title">开始人机对局</text>
             <text class="guild-quick-sub">快速开始 · 人机对战 · 可选 2–4 人</text>
           </view>
-          <view class="guild-quick-arrow"><text>→</text></view>
+          <view class="guild-quick-arrow"><text>▶</text></view>
         </view>
         <view class="guild-room-actions">
-          <view class="guild-action" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
+          <view class="guild-action action-create" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
             <view class="guild-icon guild-icon-table"></view>
             <text>创建房间</text>
           </view>
-          <view class="guild-action" bindtap="onOpenHomeDialog" data-kind="join" hover-class="guild-action-pressed">
+          <view class="guild-action action-join" bindtap="onOpenHomeDialog" data-kind="join" hover-class="guild-action-pressed">
             <view class="guild-icon guild-icon-door"></view>
             <text>加入房间</text>
           </view>
@@ -768,16 +785,36 @@
       </view>
 
       <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
+      <!-- 8 格导航：图标序列对齐参考图（主页/卡牌/背包/成就/排行榜/好友/公会/活动）。
+           文字保留项目真实功能名，避免把没实现的页面写成可点入口；
+           末两格是纯展示，不绑任何事件。 -->
       <view class="guild-nav">
+        <view class="guild-nav-item nav-home is-current">
+          <view class="guild-icon"></view>
+          <text>主页</text>
+        </view>
+        <view class="guild-nav-item nav-records" bindtap="onOpenRecords" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>对局战绩</text>
+        </view>
+        <view class="guild-nav-item nav-rules" bindtap="onShowRules" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>游戏规则</text>
+        </view>
+        <view class="guild-nav-item nav-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>对局设置</text>
+        </view>
+        <view class="guild-nav-item nav-ranking" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>天梯榜</text>
+        </view>
         <view class="guild-nav-item nav-friends" bindtap="onOpenFriends" hover-class="guild-nav-hover">
-          <view class="guild-icon guild-icon-text">⚭</view>
-          <text>好友</text>
+          <view class="guild-icon"></view><text>好友</text>
           <view wx:if="{{friendsPanel.onlineCount > 0}}" class="guild-nav-badge">{{friendsPanel.onlineCount}}</view>
         </view>
-        <view class="guild-nav-item nav-ranking" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-text">♛</view><text>天梯榜</text></view>
-        <view class="guild-nav-item nav-records" bindtap="onOpenRecords" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-records"></view><text>对局战绩</text></view>
-        <view class="guild-nav-item nav-rules" bindtap="onShowRules" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-book"></view><text>游戏规则</text></view>
-        <view class="guild-nav-item nav-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-settings"></view><text>对局设置</text></view>
+        <view class="guild-nav-item nav-locked nav-guild">
+          <view class="guild-icon"></view><text>公会</text>
+        </view>
+        <view class="guild-nav-item nav-locked nav-activity">
+          <view class="guild-icon"></view><text>活动</text>
+        </view>
       </view>
 
       <!-- 人数、回合计时与房间号不常驻首页，只在执行相关操作时展开。 -->
