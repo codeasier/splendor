@@ -41,7 +41,7 @@
               bindtap="onTapPlayer" data-index="{{item.index}}" hover-class="seat-hover">
           <!-- 第一行：小头像 + 短昵称 + 弱号位 + 醒目声望 -->
           <view class="seat-top">
-            <view class="seat-avatar-wrap">
+            <view class="seat-avatar-wrap {{item.frameClass}}">
               <view wx:if="{{item.avatarUrl}}" class="seat-avatar {{item.autoPlay ? 'is-auto' : ''}}">
                 <image class="seat-avatar-img" src="{{item.avatarUrl}}" mode="aspectFill"></image>
               </view>
@@ -286,7 +286,7 @@
 
       <!-- ① 身份区：头像（真实微信头像或主题肖像）+ 号位 + 托管开关 + 声望 + 预留 + 发展卡 -->
       <view class="tray-left">
-        <view class="portrait-frame {{meAutoPlay ? 'is-auto' : ''}}" bindtap="onTapMyPortrait" hover-class="portrait-hover">
+        <view class="portrait-frame {{meAutoPlay ? 'is-auto' : ''}} {{me.frameClass}}" bindtap="onTapMyPortrait" hover-class="portrait-hover">
           <image wx:if="{{me.avatarUrl}}" class="portrait-img" src="{{me.avatarUrl}}" mode="aspectFill"></image>
           <view wx:else class="portrait-preset"
                 style="background:radial-gradient(circle at 32% 24%, rgba(255,240,210,.55), {{me.avatarHue}} 52%, rgba(20,10,16,.92) 100%);">
@@ -665,7 +665,7 @@
         </view>
 
         <view class="guild-profile" bindtap="onOpenProfile" hover-class="guild-pressed">
-          <view class="guild-avatar-frame">
+          <view class="guild-avatar-frame {{home.frameClass}}">
             <view wx:if="{{home.avatarUrl}}" class="guild-avatar">
               <image class="guild-avatar-img" src="{{home.avatarUrl}}" mode="aspectFill"></image>
             </view>
@@ -904,7 +904,7 @@
         <view wx:for="{{roomScreen.seats}}" wx:key="index"
               class="room-seat {{item.ready ? 'is-ready' : ''}} {{item.empty ? 'is-empty' : ''}} {{item.isSelf ? 'is-self' : ''}} {{item.tappable ? 'is-tappable' : ''}}"
               bindtap="onRoomSeatTap" data-index="{{item.index}}">
-          <view class="room-avatar-wrap">
+          <view class="room-avatar-wrap {{item.frameClass}}">
             <view wx:if="{{item.avatarUrl}}" class="room-avatar">
               <image class="room-avatar-img" src="{{item.avatarUrl}}" mode="aspectFill"></image>
             </view>
@@ -1207,7 +1207,7 @@
               <text class="rank-num {{item.rank === 1 ? 'is-first' : ''}}">{{item.rank}}</text>
             </view>
             <view class="rank-col-player">
-              <view class="rank-avatar">
+              <view class="rank-avatar {{item.frameClass}}">
                 <image wx:if="{{item.avatarUrl}}" class="rank-avatar-img" src="{{item.avatarUrl}}" mode="aspectFill"></image>
                 <text wx:else class="rank-avatar-initial">{{item.initial}}</text>
               </view>

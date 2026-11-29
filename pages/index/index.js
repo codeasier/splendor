@@ -12,6 +12,7 @@ const Nick = require('../../utils/nickname.js');
 const T = require('../../utils/theme.js');
 const V = require('../../utils/reset-vote.js');
 const Ent = require('../../utils/entertainment.js');
+const Honor = require('../../utils/honor.js');
 const Sound = require('../../utils/sound.js');
 
 // 设计稿舞台尺寸（与参考截图比例一致），运行时等比缩放适配屏幕
@@ -725,6 +726,15 @@ function displayName(p, fallback) {
   return Nick.maskName(src);
 }
 
+/**
+ * 头像框样式类。按 uid 优先匹配荣誉名册 —— 玩家改昵称、改头像都不影响。
+ * 未命中返回空串，拼进 class 不产生任何副作用。
+ * 放在模块级因为 seatVM / portraitVM / lobbyVM 都是独立函数，共享不到闭包。
+ */
+function frameOf(uid, nickname) {
+  return Honor.frameClass(Honor.resolveFrame(uid, nickname));
+}
+
 function seatVM(state, index, room, selfSeat, avatars) {
   const p = state.players[index];
   const s = (room && room.seats && room.seats[index]) || {};
@@ -768,6 +778,8 @@ function seatVM(state, index, room, selfSeat, avatars) {
     avatar: avatar,
     avatarUrl: (uid && avatars && avatars[uid]) || '',
     avatarHue: avatarHue(avatar),
+    // 荣誉头像框：按 uid 匹配，改昵称也照样生效
+    frameClass: frameOf(uid, name),
     // 对手卡第二 / 三行：五色永久折扣（方）与五色筹码 + 黄金（圆），同色同序
     rows: seatRowsVM(state, index),
     // 对手概览：6 列分组，上红利下筹码逐色对齐；旧的两套格子保留给详情/测试
@@ -843,6 +855,8 @@ function playerDetailVM(state, index, room, selfSeat, avatars) {
     avatar: seat.avatar,
     avatarUrl: seat.avatarUrl,
     avatarHue: seat.avatarHue,
+    // seatVM 已算好荣誉框，直接透传
+    frameClass: seat.frameClass,
     initial: seat.initial,
     isBot: seat.isBot,
     autoPlay: seat.autoPlay,
@@ -976,7 +990,8 @@ function chatTargetsVM(state, mySeat, avatars) {
       isBot: !!p.isAI,
       botLabel: p.isAI ? '机器人' : '',
       avatarUrl: (p.uid && avatars && avatars[p.uid]) || '',
-      avatarHue: avatarHue(p.avatar || 'a0')
+      avatarHue: avatarHue(p.avatar || 'a0'),
+      frameClass: frameOf(p.uid, name)
     });
   }
   return out;
@@ -1026,6 +1041,8 @@ function lobbyVM(ui, profile) {
     initial: String(displayName(profile, '珠宝商')).slice(0, 1),
     avatarHue: avatarHue((profile && profile.avatar) || 'a0'),
     avatarUrl: (profile && profile.avatarUrl) || '',
+    // 自己的荣誉框：按 uid 匹配，改昵称不影响
+    frameClass: frameOf(profile && profile.uid, displayName(profile, '珠宝商')),
     rankTitle: stats.rankTitle,
     playerId: identity.shortId,
     identityText: identity.label,
@@ -1149,6 +1166,10 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
         ? ((profile && profile.avatar) || 'a0')
         : (s.avatar || R.PRESET_AVATARS[i % R.PRESET_AVATARS.length].key)),
       avatarUrl: (s.uid && avatars && avatars[s.uid]) || '',
+      // 荣誉头像框：自己按 profile.uid，别人按席位 uid
+      frameClass: isSelf
+        ? frameOf(profile && profile.uid, displayName(profile, '珠宝商'))
+        : frameOf(s.uid, displayName(s, '')),
       stateText: isBot ? '已就绪'
         : (isHost ? '房主 · 已就绪'
           : (ready ? '已准备' : (joined ? '未准备' : '空席'))),
@@ -1712,7 +1733,7 @@ function buildViewModel(state, ui, layout, ctx) {
       meSeatLabel: (seat + 1) + ' 号位',
       me: {
         name: '', points: 0, totalTokens: 0, reservedCount: 0, cardCount: 0, nobleCount: 0,
-        avatarUrl: '', avatarHue: '', initial: '珠', tokens: [], discounts: [], discountCells: []
+        avatarUrl: '', avatarHue: '', initial: '珠', frameClass: '', tokens: [], discounts: [], discountCells: []
       },
       rival: { name: '', points: 0, cardCount: 0, reservedCount: 0, tokens: [] }
     };
@@ -1977,6 +1998,7 @@ function buildViewModel(state, ui, layout, ctx) {
         initial: String(displayName(p, '玩')).slice(0, 1),
         avatarHue: avatarHue(p.avatar || 'a0'),
         avatarUrl: (p.uid && avatars && avatars[p.uid]) || '',
+        frameClass: frameOf(p.uid, displayName(p, '玩家')),
         points: p.points,
         cardPoints: cardPts,
         noblePoints: noblePts,
@@ -2144,6 +2166,8 @@ function buildViewModel(state, ui, layout, ctx) {
       nameText: displayName(me, me.name),
       avatarUrl: (me.uid && avatars && avatars[me.uid]) || (profile && profile.avatarUrl) || '',
       avatarHue: avatarHue((profile && profile.avatar) || me.avatar || 'a0'),
+      // 自己的荣誉头像框：优先按快照 uid，退回本机资料 uid
+      frameClass: frameOf((me && me.uid) || (profile && profile.uid), displayName(me)),
       initial: String(displayName(me, (profile && profile.nickname) || me.name || '珠')).slice(0, 1),
       points: me.points,
       pointsText: String(me.points),

@@ -295,7 +295,9 @@ const moduleFiles = [
   ['reset-vote', 'utils/reset-vote.js'],
   // 音效引擎零依赖；H5 预览里 wx 是空壳、没有 createWebAudioContext，
   // sound.js 会自动静默降级，不留任何报错
-  ['sound', 'utils/sound.js']
+  ['sound', 'utils/sound.js'],
+  // 荣誉名册零依赖，纯数据映射
+  ['honor', 'utils/honor.js']
 ];
 
 const moduleDefs = moduleFiles.map(([name, file]) => (

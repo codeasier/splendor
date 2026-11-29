@@ -547,6 +547,56 @@ ok('重开投票 · 弹层渲染 / catchtap 绑定 / 预览模块已注册');
     (staleMs / hbMs).toFixed(1) + ' 个周期）/ 房主顺延 / 主动离房即刻清席位');
 })();
 
+// 7.14 荣誉头像框：必须按 uid 匹配（改昵称不能失效），且不能污染其他渲染。
+(function () {
+  const honorSrc = read('utils/honor.js');
+  const pageSrc = read('pages/index/index.js');
+  const wxml = read('pages/index/index.wxml');
+  const wxss = read('pages/index/index.wxss');
+
+  // 核心：必须有 uid 名册。只有昵称表就等于「改个名就没了」，与需求相悖。
+  if (honorSrc.indexOf('HONORS_BY_UID') < 0) {
+    fail('honor.js 必须有按 uid 匹配的 HONORS_BY_UID（否则改昵称会失效）');
+  }
+  // resolveFrame 必须优先查 uid 表，且顺序在昵称之前
+  const resolveBody = /function resolveFrame\([^)]*\)\s*\{([\s\S]*?)\n\}/.exec(honorSrc);
+  if (!resolveBody) fail('honor.js 缺少 resolveFrame');
+  const uidIdx = resolveBody[1].indexOf('HONORS_BY_UID');
+  const nickIdx = resolveBody[1].indexOf('HONORS_BY_NICKNAME');
+  if (uidIdx < 0) fail('resolveFrame 未查 uid 名册');
+  if (nickIdx >= 0 && nickIdx < uidIdx) {
+    fail('resolveFrame 必须先查 uid 再查昵称（顺序反了会让昵称覆盖 uid）');
+  }
+  // 必须防御原型链键（查 'constructor' 不该命中）
+  if (honorSrc.indexOf('hasOwnProperty') < 0) {
+    fail('honor.js 必须用 hasOwnProperty 查找，防止原型链键被误判');
+  }
+  // 页面必须真的调用，否则配了也不显示
+  if (pageSrc.indexOf('Honor.resolveFrame') < 0) {
+    fail('index.js 未调用 Honor.resolveFrame（头像框不会显示）');
+  }
+  // 正式名册不能为空，且键必须是 wx: 开头的 uid（昵称键放进来等于白配）
+  const HonorMod = require('../utils/honor.js');
+  const uidKeys = Object.keys(HonorMod.HONORS_BY_UID);
+  if (!uidKeys.length) fail('HONORS_BY_UID 为空，头像框不会显示在任何玩家身上');
+  uidKeys.forEach(function (k) {
+    if (!/^wx:/.test(k)) fail('HONORS_BY_UID 的键必须是 wx: uid，当前: ' + k);
+  });
+  // 至少覆盖 5 个头像渲染点（牌桌席位 / 我方 / 大厅 / 房间 / 结算排名）
+  const wxmlHits = (wxml.match(/frameClass/g) || []).length;
+  if (wxmlHits < 5) {
+    fail('头像框只在 ' + wxmlHits + ' 处渲染，应覆盖牌桌席位/我方/大厅/房间/结算排名五处');
+  }
+  // 样式类必须存在，否则框画不出来
+  ['avatar-frame-gold', 'avatar-frame-jade', 'avatar-frame-violet', 'avatar-frame-clown'].forEach(function (c) {
+    if (wxss.indexOf('.' + c) < 0) fail('index.wxss 缺少 .' + c + ' 样式');
+  });
+  // 语义色板守卫：不能出现属性选择器（WXSS 不支持，已在 7.x 全局检查里覆盖）
+  if (/avatar-frame\[/.test(wxss)) fail('头像框样式不得使用属性选择器');
+
+  ok('荣誉头像框 · uid 优先匹配（改昵称生效）/ 昵称兜底 / ' + wxmlHits + ' 处渲染 / 四色板齐全');
+})();
+
 // 8. 本地引用检查（require 路径）
 const reqRe = /require\(['"]([^'"]+)['"]\)/g;
 let qm;
