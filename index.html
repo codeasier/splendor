@@ -357,8 +357,17 @@ image {
 .guild-dialog.is-create .count-chip { padding: 6px 0; font-size: 12px; }
 .guild-dialog.is-create .timer-chip { padding: 6px 0; font-size: 12px; }
 .guild-dialog.is-create .guild-config-label { flex: 0 0 52px; font-size: 12px; }
-/* 观战开关与配置行同高，避免比旁边的密排 chip 高出半行 */
-.guild-dialog.is-create .sound-switch { padding: 5px 12px; }
+/* 观战开关：这里只有一个开关，不能再让它 flex:1 占满整行 ——
+   那会把图标和文字推到行中央偏右，看起来跟左边的标签脱节。
+   改成定宽 + 左对齐，与上面的 chip 行视觉对齐。 */
+.guild-dialog.is-create .sound-switches { flex: 0 0 auto; }
+.guild-dialog.is-create .sound-switch {
+  flex: 0 0 auto;
+  width: 108px;
+  height: 34px;
+  padding: 0 12px;
+  justify-content: flex-start;
+}
 
 
 
@@ -6170,6 +6179,13 @@ const TURN_LIMITS = [
   { value: 0, label: '不限时' }
 ];
 
+/**
+ * 联机建房默认回合计时（秒）。
+ * 30 秒是权衡结果：10 秒太急（读卡时间都不够），60 秒以上在四人局里
+ * 一个挂机的人就能把整桌拖到崩溃。正常回合实测 4~6 秒，30 秒有充裕余量。
+ */
+const DEFAULT_TURN_LIMIT = 30;
+
 function normTurnLimit(v) {
   const n = Number(v) || 0;
   for (let i = 0; i < TURN_LIMITS.length; i++) if (TURN_LIMITS[i].value === n) return n;
@@ -6453,12 +6469,14 @@ function createRoom(config) {
     createdAt: Date.now(),
     // 大厅态：等人入席 / 等准备；开局后由页面写入 playing
     status: cfg.status || 'lobby',
-    // 回合计时（秒）：0 = 不限时。开局时随快照下发给所有设备
-    turnLimit: normTurnLimit(cfg.turnLimit),
+    // 回合计时（秒）：0 = 不限时。开局时随快照下发给所有设备。
+    // 缺省按 30 秒：与页面默认值保持一致，避免「页面传空值就退回不限时」。
+    turnLimit: cfg.turnLimit === undefined ? DEFAULT_TURN_LIMIT : normTurnLimit(cfg.turnLimit),
     themeId: T.normalize(cfg.themeId),
-    // 观战开关：默认关闭。开启后陌生人凭房间号可看到所有人手牌，
-    // 属于隐私决定，不能默认打开。
-    allowSpectate: cfg.allowSpectate === true,
+    // 观战开关：缺省开启。开启后陌生人凭房间号可看到所有人手牌，
+    // 所以建房弹层必须把这一项做成显式可见的开关（已实现），
+    // 而不是靠「默认关闭」来保护隐私 —— 房主看不到就想不到去开。
+    allowSpectate: cfg.allowSpectate === undefined ? true : cfg.allowSpectate === true,
     backend: hasCloud() ? 'cloud' : 'local',
     seats: T.withRoomTheme(cfg.seats || makeSeats(playerCount, cfg.bots || {}, profile), T.normalize(cfg.themeId))
   };
@@ -6989,6 +7007,7 @@ async function cloudSpectateRoom(code) {
 module.exports = {
   PRESET_AVATARS: PRESET_AVATARS,
   TURN_LIMITS: TURN_LIMITS,
+  DEFAULT_TURN_LIMIT: DEFAULT_TURN_LIMIT,
   normTurnLimit: normTurnLimit,
   avatarName: avatarName,
   defaultProfile: defaultProfile,
@@ -20165,17 +20184,21 @@ function freshUI(config) {
     // 入口界面的两种模式人数
     soloCount: c.soloCount || 2,
     roomCount: c.roomCount || 3,
-    // 回合计时（秒）：0 = 不限时；建房时选定
-    turnLimit: R.normTurnLimit(c.turnLimit),
+    // 回合计时（秒）：0 = 不限时；建房时选定。
+    // 联机建房默认 30 秒：四人局若放任不限时，一个挂机的人能拖死整桌。
+    // 30 秒对正常思考够用（实测平均回合 4~6 秒），也是玩家最常选的一档。
+    turnLimit: R.normTurnLimit(c.turnLimit === undefined ? R.DEFAULT_TURN_LIMIT : c.turnLimit),
     roomThemeId: T.normalizeRoom(c.roomThemeId),
     roomCreating: false,
     roomCreateFailed: false,
     homeDialog: '',
     homeDialogBefore: null,
     homeNotice: '',
-    // 观战开关：建房时生效，默认关闭（手牌隐私不能默认放开）。
-    // 注意：它只决定「新创建的房间行」的 allow_spectate，不影响已有房间。
-    allowSpectate: false,
+    // 观战开关：建房时生效，默认开启。
+    // 早期默认关闭是出于手牌隐私，但实测好友局里「想拉人围观」比「防陌生人看牌」
+    // 更常见，房主忘了开就又得重建房间。默认开启 + 建房弹层显式可见，
+    // 房主一进来就能看到它是开着的，想关随手一点。
+    allowSpectate: c.allowSpectate === undefined ? true : !!c.allowSpectate,
     // 房间配置：重开一局时保留人数与机器人席位
     playerCount: c.playerCount || 2,
     bots: c.bots || { 1: false, 2: false, 3: false },

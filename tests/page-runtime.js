@@ -58,6 +58,22 @@ assert(page.data.home.soloCounts.length === 3, '首页提供 2/3/4 人选项');
 assert(page.data.rows.length === 0, '首页不渲染牌桌');
 console.log('OK  入口界面 · 人机对战 / 邀请好友 / 加入房间');
 
+// 联机建房默认值（第七十六轮）：回合计时 30 秒、观战开启。
+// 这两项是产品决策，容易被后续重构悄悄改回，必须显式锁住。
+assert(page.data.home.turnLimit === 30, '联机建房默认回合计时应为 30 秒');
+assert(page.ui.allowSpectate === true, '联机建房默认应开启观战');
+{
+  // 打开建房弹层后，开关必须如实反映默认值（开启态），否则房主看不到它在开
+  page.onOpenHomeDialog({ currentTarget: { dataset: { kind: 'create' } } });
+  assert(page.data.home.allowSpectate === true, '建房弹层应显示观战为开启');
+  page.onToggleAllowSpectate();
+  assert(page.data.home.allowSpectate === false, '点击应能关闭观战');
+  page.onToggleAllowSpectate();
+  assert(page.data.home.allowSpectate === true, '再点应恢复开启');
+  page.onCloseHomeDialog();
+}
+console.log('OK  联机建房默认值 · 计时 30 秒 / 观战开启（可手动关闭）');
+
 // 场景大厅：设置 / 建房 / 加入按需打开，取消不会创建牌局或房间。
 assert(page.data.home.dialog === '', '首屏不展开配置表单');
 page.onOpenHomeDialog({ currentTarget: { dataset: { kind: 'create' } } });
@@ -66,7 +82,7 @@ page.onSelectTurnLimit({ currentTarget: { dataset: { value: 90 } } });
 assert(page.data.home.turnLimit === 90 && page.ui.toast === '', '计时选择应生效且不重复提示');
 page.onCloseHomeDialog();
 assert(page.data.home.dialog === '' && !page.room && !page.state, '取消建房应停留在首页');
-assert(page.data.home.turnLimit === 0, '取消建房应恢复原来的计时设置');
+assert(page.data.home.turnLimit === 30, '取消建房应恢复默认计时（30 秒）');
 page.onSelectTurnLimit({ currentTarget: { dataset: { value: 0 } } });
 page.onOpenHomeDialog({ currentTarget: { dataset: { kind: 'join' } } });
 page.onJoinFromHome();

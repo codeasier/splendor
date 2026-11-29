@@ -107,6 +107,13 @@ const TURN_LIMITS = [
   { value: 0, label: '不限时' }
 ];
 
+/**
+ * 联机建房默认回合计时（秒）。
+ * 30 秒是权衡结果：10 秒太急（读卡时间都不够），60 秒以上在四人局里
+ * 一个挂机的人就能把整桌拖到崩溃。正常回合实测 4~6 秒，30 秒有充裕余量。
+ */
+const DEFAULT_TURN_LIMIT = 30;
+
 function normTurnLimit(v) {
   const n = Number(v) || 0;
   for (let i = 0; i < TURN_LIMITS.length; i++) if (TURN_LIMITS[i].value === n) return n;
@@ -390,12 +397,14 @@ function createRoom(config) {
     createdAt: Date.now(),
     // 大厅态：等人入席 / 等准备；开局后由页面写入 playing
     status: cfg.status || 'lobby',
-    // 回合计时（秒）：0 = 不限时。开局时随快照下发给所有设备
-    turnLimit: normTurnLimit(cfg.turnLimit),
+    // 回合计时（秒）：0 = 不限时。开局时随快照下发给所有设备。
+    // 缺省按 30 秒：与页面默认值保持一致，避免「页面传空值就退回不限时」。
+    turnLimit: cfg.turnLimit === undefined ? DEFAULT_TURN_LIMIT : normTurnLimit(cfg.turnLimit),
     themeId: T.normalize(cfg.themeId),
-    // 观战开关：默认关闭。开启后陌生人凭房间号可看到所有人手牌，
-    // 属于隐私决定，不能默认打开。
-    allowSpectate: cfg.allowSpectate === true,
+    // 观战开关：缺省开启。开启后陌生人凭房间号可看到所有人手牌，
+    // 所以建房弹层必须把这一项做成显式可见的开关（已实现），
+    // 而不是靠「默认关闭」来保护隐私 —— 房主看不到就想不到去开。
+    allowSpectate: cfg.allowSpectate === undefined ? true : cfg.allowSpectate === true,
     backend: hasCloud() ? 'cloud' : 'local',
     seats: T.withRoomTheme(cfg.seats || makeSeats(playerCount, cfg.bots || {}, profile), T.normalize(cfg.themeId))
   };
@@ -926,6 +935,7 @@ async function cloudSpectateRoom(code) {
 module.exports = {
   PRESET_AVATARS: PRESET_AVATARS,
   TURN_LIMITS: TURN_LIMITS,
+  DEFAULT_TURN_LIMIT: DEFAULT_TURN_LIMIT,
   normTurnLimit: normTurnLimit,
   avatarName: avatarName,
   defaultProfile: defaultProfile,

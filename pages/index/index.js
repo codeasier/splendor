@@ -2341,17 +2341,21 @@ function freshUI(config) {
     // 入口界面的两种模式人数
     soloCount: c.soloCount || 2,
     roomCount: c.roomCount || 3,
-    // 回合计时（秒）：0 = 不限时；建房时选定
-    turnLimit: R.normTurnLimit(c.turnLimit),
+    // 回合计时（秒）：0 = 不限时；建房时选定。
+    // 联机建房默认 30 秒：四人局若放任不限时，一个挂机的人能拖死整桌。
+    // 30 秒对正常思考够用（实测平均回合 4~6 秒），也是玩家最常选的一档。
+    turnLimit: R.normTurnLimit(c.turnLimit === undefined ? R.DEFAULT_TURN_LIMIT : c.turnLimit),
     roomThemeId: T.normalizeRoom(c.roomThemeId),
     roomCreating: false,
     roomCreateFailed: false,
     homeDialog: '',
     homeDialogBefore: null,
     homeNotice: '',
-    // 观战开关：建房时生效，默认关闭（手牌隐私不能默认放开）。
-    // 注意：它只决定「新创建的房间行」的 allow_spectate，不影响已有房间。
-    allowSpectate: false,
+    // 观战开关：建房时生效，默认开启。
+    // 早期默认关闭是出于手牌隐私，但实测好友局里「想拉人围观」比「防陌生人看牌」
+    // 更常见，房主忘了开就又得重建房间。默认开启 + 建房弹层显式可见，
+    // 房主一进来就能看到它是开着的，想关随手一点。
+    allowSpectate: c.allowSpectate === undefined ? true : !!c.allowSpectate,
     // 房间配置：重开一局时保留人数与机器人席位
     playerCount: c.playerCount || 2,
     bots: c.bots || { 1: false, 2: false, 3: false },

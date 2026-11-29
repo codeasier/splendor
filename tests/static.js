@@ -648,6 +648,46 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('创建房间弹层 · 高度上限 / 可滚动 / 2 列网格 / 模式卡样式齐全');
 })();
 
+// 7.16 联机建房默认值：30 秒计时 + 观战开启。
+//      两项都是产品决策，且容易被「顺手改回安全默认」的重构推翻，必须显式锁死。
+(function () {
+  const roomSrc = read('utils/room.js');
+  const pageJs = read('pages/index/index.js');
+  const fails = [];
+  function bad(m) { fails.push(m); }
+
+  // 常量必须存在且为 30，且必须被导出（页面要复用它，避免两处硬编码漂移）
+  const m = /const DEFAULT_TURN_LIMIT = (\d+);/.exec(roomSrc);
+  if (!m) bad('room.js 缺少 DEFAULT_TURN_LIMIT 常量');
+  else if (Number(m[1]) !== 30) bad('默认回合计时应为 30 秒，当前 ' + m[1]);
+  if (roomSrc.indexOf('DEFAULT_TURN_LIMIT: DEFAULT_TURN_LIMIT') < 0) {
+    bad('room.js 必须导出 DEFAULT_TURN_LIMIT（页面与房间层要共用同一来源）');
+  }
+  // 房间层：缺省走 30，且必须用 === undefined 判断，否则显式传 0（不限时）会被吃掉
+  if (roomSrc.indexOf('cfg.turnLimit === undefined') < 0) {
+    bad('createRoom 必须用 cfg.turnLimit === undefined 判断缺省，否则显式「不限时(0)」会被默认值覆盖');
+  }
+  // 观战缺省开启，同样必须用 === undefined 判断，保证显式 false 能生效
+  if (roomSrc.indexOf('cfg.allowSpectate === undefined') < 0) {
+    bad('createRoom 的 allowSpectate 缺省应为 true，且用 === undefined 判断');
+  }
+  // 页面层：默认值必须引用常量，不能自己写死 30
+  if (pageJs.indexOf('R.DEFAULT_TURN_LIMIT') < 0) {
+    bad('页面默认计时必须引用 R.DEFAULT_TURN_LIMIT，不能硬编码');
+  }
+  if (pageJs.indexOf('c.allowSpectate === undefined') < 0) {
+    bad('页面 ui 的 allowSpectate 缺省应为 true，且用 === undefined 判断');
+  }
+  // 门禁：默认开启后建房弹层必须有可见的开关，否则房主不知道自己在开观战
+  const pageWxml = read('pages/index/index.wxml');
+  if (pageWxml.indexOf('onToggleAllowSpectate') < 0) {
+    bad('默认开启观战后，建房弹层必须保留可见的观战开关');
+  }
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('联机建房默认值 · 计时 30s / 观战开启 / 显式值不被覆盖 / 开关可见');
+})();
+
 let qm;
 while ((qm = reqRe.exec(pageJs)) !== null) {
   const target = path.join(ROOT, 'pages/index', qm[1]);

@@ -521,9 +521,11 @@ async function cloudChecks() {
   R.attachCloud(spectateCloud);
   const spHost = R.saveProfile({ nickname: 'SpHost' });
 
-  // 1. 默认不开启观战 → 拒绝
-  const spRoom = R.createRoom({ profile: spHost, playerCount: 3, seats: R.makeSeats(3, { 2: true }, spHost) });
-  assert.equal(spRoom.allowSpectate, false, 'createRoom 默认不开启观战');
+  // 1. 显式关闭观战 → 拒绝。
+  //    注意：默认值已改为「开启」（第七十六轮），所以这里必须显式传 false
+  //    才能验「关掉后被拒」这条链路，不能依赖缺省值。
+  const spRoom = R.createRoom({ profile: spHost, playerCount: 3, allowSpectate: false, seats: R.makeSeats(3, { 2: true }, spHost) });
+  assert.equal(spRoom.allowSpectate, false, '显式传 false 时房间应关闭观战');
   await R.cloudCreateRoom(spRoom, null);
   const sp_denied = await R.cloudSpectateRoom(spRoom.code);
   assert.equal(sp_denied.ok, false, '未开启观战时观战应被拒绝');

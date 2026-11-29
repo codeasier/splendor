@@ -136,5 +136,14 @@
 .guild-dialog.is-create .count-chip { padding: 6px 0; font-size: 12px; }
 .guild-dialog.is-create .timer-chip { padding: 6px 0; font-size: 12px; }
 .guild-dialog.is-create .guild-config-label { flex: 0 0 52px; font-size: 12px; }
-/* 观战开关与配置行同高，避免比旁边的密排 chip 高出半行 */
-.guild-dialog.is-create .sound-switch { padding: 5px 12px; }
+/* 观战开关：这里只有一个开关，不能再让它 flex:1 占满整行 ——
+   那会把图标和文字推到行中央偏右，看起来跟左边的标签脱节。
+   改成定宽 + 左对齐，与上面的 chip 行视觉对齐。 */
+.guild-dialog.is-create .sound-switches { flex: 0 0 auto; }
+.guild-dialog.is-create .sound-switch {
+  flex: 0 0 auto;
+  width: 108px;
+  height: 34px;
+  padding: 0 12px;
+  justify-content: flex-start;
+}
