@@ -778,15 +778,22 @@ lines.push('.turn-banner::after { background-image: ' + bg(bannerSVG()) + '; }')
 lines.push('.table-emblem { background-image: ' + bg(emblemSVG()) + '; }');
 lines.push('.corner { background-image: ' + bg(cornerMountSVG()) + '; }');
 // 装饰图已去掉参考图里的所有固定 UI；WXML 独立绘制文字和交互。
+//
+// 第七十八轮：大厅改用「文艺复兴像素」外部 PNG（assets/lobby2/），
+// 这里不再生成任何大厅内联图。
+// 原先 scene/entertainment/panel/merchant 四张图以 base64 内联，解码后约 134KB，
+// base64 膨胀到 174KB，是包体里最大的一块。移到外部文件后这部分体积直接归零，
+// 而且图片能被微信单独缓存，首屏更快。
+//
+// 注意：.guild-scenery / .guild-mode-scene / .guild-panel / .guild-avatar-preset
+// 的背景图现由 pages/index/lobby-pixel.wxss 提供，删掉这里的输出不会白屏。
+// 只保留 theme-thumb-royal —— 那是主题选择器里的缩略图，与大厅皮肤无关。
 const lobbyDir = path.join(__dirname, 'thumbs', 'lobby');
 function lobbyImage(name, fallback) {
   const file = path.join(lobbyDir, name);
   return fs.existsSync(file) ? imgBg(file) : bg(fallback());
 }
-lines.push('.guild-scenery, .guild-mode-scene, .theme-thumb-royal { background-image: ' + lobbyImage('scene.jpg', lobbyArt.sceneSVG) + '; }');
-lines.push('.guild-mode-scene.is-entertainment { background-image: ' + lobbyImage('entertainment.jpg', lobbyArt.sceneSVG) + '; }');
-lines.push('.guild-panel { background-image: ' + lobbyImage('panel.jpg', lobbyArt.panelSVG) + '; }');
-lines.push('.guild-avatar-preset { background-image: ' + lobbyImage('merchant.jpg', portraitSVG) + '; }');
+lines.push('.theme-thumb-royal { background-image: ' + lobbyImage('scene.jpg', lobbyArt.sceneSVG) + '; }');
 lines.push('.guild-quick { background-image: ' + bg(lobbyArt.buttonSVG('gold')) + '; }');
 lines.push('.guild-action { background-image: ' + bg(lobbyArt.buttonSVG('wine')) + '; }');
 ['table', 'door', 'book', 'records', 'settings'].forEach(function (key) {

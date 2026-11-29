@@ -1,332 +1,444 @@
 /* ==================================================================
-   像素港口大厅（第七十七轮）
+   文艺复兴像素大厅 v2（第七十八轮）
    ------------------------------------------------------------------
-   素材来源：tmp/splendor_pixel_lobby_wechat.zip（像素风素材包）
-   设计目标：贴近参考图的「红白机像素 RTS 大厅」观感。
+   素材：tmp/splendor_renaissance_pixel_wechat.zip
+   参考：官方确认稿（红帷幔拱窗 + 宝石商人 + 红丝绒桌面）
+   目标：还原度 80%+，逐区块对齐参考图
 
-   实现原则
+   覆盖的视觉区块
    ------------------------------------------------------------------
-   1. **只改皮不改骨**。大厅的 WXML 结构与所有 bindtap 一律不动，
-      本文件只覆盖颜色、边框、圆角、背景图与字体渲染。
-      理由：大厅有 20+ 个交互入口与 3 个弹层，动结构必然漏事件。
-   2. **外部 PNG 而非 base64 内联**。原 art.wxss 把大厅背景以 base64
-      塞进 CSS（解码后 134KB，base64 膨胀到 174KB）。改用 assets/ 下
-      的独立 PNG 后既省体积，也让图片可被微信图片缓存单独命中。
-   3. **像素感靠三件事**：方形硬边（圆角收到 0~2px）、粗描边、
-      最近邻放大（image-rendering: pixelated）。
+   1. 背景拱窗大厅      2. 左上玩家条（头像+Lv）
+   3. 居中大标题图      4. 右上在线/货币位
+   5. 模式卡（金框+绿勾） 6. 右侧深红木配置面板
+   7. 底部 8 格导航     8. 左下商人立绘
 
-   色板（取自素材包实采样）
+   实现约束
    ------------------------------------------------------------------
-   深红木框  #6b2f2a / #8f3f34      米黄纸面  #f0dcb4 / #e6cd9c
-   金边      #e8b95c / #c89440      深棕描边  #2e1a14
-   宝石红    #d94a3d                宝石蓝    #3d6ec9
-   草绿      #4f9d4a
+   - WXML 与所有 bindtap 名称保持不变，只重排容器顺序（order）
+     与覆盖配色，避免漏事件（大厅有 20+ 入口）。
+   - 图片全部走 assets/lobby2/ 外部 PNG。
+   - 像素图必须 image-rendering: pixelated，否则缩放糊成色块。
+
+   色板（素材实采样）
+   ------------------------------------------------------------------
+   深红木   #5c2418 / #7a3220      暗红丝绒 #8f2e2a / #6d1f1c
+   金边     #e8b95c / #f5d488       米黄纸   #f0dcb4 / #e6cd9c
+   深棕字   #3d1a15                 选中绿   #4f9d4a / #7fd07a
    ================================================================== */
 
-/* ---------------- 背景：像素港口 ---------------- */
+/* ---------------- 1. 背景：拱窗大厅 ---------------- */
 .home-screen .guild-scenery {
-  background-image: url("../../assets/lobby/bg/harbor.png");
+  background-image: url("../../assets/lobby2/bg/hall.png");
   background-size: cover;
-  background-position: center 42%;
-  /* 覆盖原 art.wxss 的模糊与降饱和：像素图必须锐利，糊了就成色块 */
+  background-position: center center;
+  /* 覆盖 art.wxss 残留的模糊/降饱和：像素图必须锐利 */
   filter: none;
   transform: none;
   image-rendering: pixelated;
 }
-/* 压暗层改为「上亮下暗」的轻量渐变，保证顶部信息可读又不遮住港口 */
+/* 底色压暗：只压四周，中间留给拱窗与桌布，避免整屏发灰 */
 .home-screen .guild-scene-shade {
   background:
-    linear-gradient(180deg, rgba(20, 10, 8, .30) 0%, rgba(20, 10, 8, .10) 26%, rgba(28, 14, 10, .58) 74%, rgba(24, 12, 9, .84) 100%);
+    radial-gradient(ellipse 64% 60% at 50% 43%, rgba(0, 0, 0, 0) 0%, rgba(28, 10, 8, .14) 64%, rgba(24, 8, 6, .50) 100%),
+    linear-gradient(180deg, rgba(28, 10, 8, .32) 0%, rgba(28, 10, 8, 0) 18%, rgba(28, 10, 8, 0) 74%, rgba(22, 8, 6, .58) 100%);
 }
 
-/* ---------------- 顶部信息条 ---------------- */
-.home-screen .guild-wordmark { gap: 8px; }
-.home-screen .guild-brand-title {
-  font-family: "Songti SC", "STSong", Georgia, serif;
-  font-size: 27px;
-  font-weight: 900;
-  color: #ffe9b0;
-  letter-spacing: 3px;
-  /* 像素字必须有硬阴影，柔光会让边缘发虚、失去像素感 */
-  text-shadow:
-    0 2px 0 #6b2f2a, 0 3px 0 #3d1a15, 0 4px 8px rgba(0, 0, 0, .55);
-}
-.home-screen .guild-brand-subtitle { color: #ffd9a0; letter-spacing: 2px; }
-.home-screen .guild-brand-divider { background: linear-gradient(180deg, transparent, #e8b95c, transparent); }
-
-/* 在线人数：小圆角药丸 + 深棕底金边 */
-.home-screen .guild-online {
-  border: 2px solid #8f3f34;
-  border-radius: 3px;
-  background: rgba(46, 26, 20, .82);
-  box-shadow: 0 2px 0 #2e1a14, inset 0 1px 0 rgba(255, 230, 180, .18);
-  padding: 3px 10px;
-}
-.home-screen .guild-online-num { color: #ffe9b0; font-weight: 800; }
-.home-screen .guild-online-label { color: #e6cd9c; }
-
-/* 玩家条：参考图左侧那种「头像+名字+经验条」的深色横条 */
+/* ---------------- 2. 顶部玩家条 ---------------- */
+.home-screen .guild-header { top: 8px; height: 54px; align-items: flex-start; }
 .home-screen .guild-profile {
-  border: 2px solid #8f3f34;
-  border-radius: 4px;
-  background: linear-gradient(180deg, rgba(58, 30, 24, .94), rgba(38, 19, 15, .96));
-  box-shadow: 0 3px 0 #2e1a14, inset 0 1px 0 rgba(255, 230, 180, .16);
-  padding: 4px 10px 4px 6px;
+  order: -1;                     /* 玩家条排最左：参考图位置 */
+  border: 2px solid #e8b95c;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(92, 36, 24, .97), rgba(61, 22, 15, .99));
+  box-shadow: 0 3px 0 #2e1209, inset 0 1px 0 rgba(255, 230, 180, .22);
+  padding: 3px 10px 3px 4px;
+  gap: 7px;
 }
-/* 头像框：像素直角 + 双层描边（金内圈、棕外圈） */
+/* 头像：方形金框（参考图是方框不是圆框） */
 .home-screen .guild-avatar-frame {
   border: 2px solid #e8b95c;
   border-radius: 2px;
-  background: #2e1a14;
-  box-shadow: 0 0 0 2px #6b2f2a;
-  padding: 1px;
+  background: #2e1209;
+  box-shadow: 0 0 0 1px #7a3220;
+  padding: 0;
+  width: 38px; height: 38px;
+  overflow: hidden;
 }
-.home-screen .guild-player-name { color: #ffe9b0; font-weight: 700; }
-.home-screen .guild-player-rank { color: #e6cd9c; }
-.home-screen .guild-profile-arrow { color: #e8b95c; }
+.home-screen .guild-avatar { border-radius: 0; }
+.home-screen .guild-player-text { gap: 2px; }
+.home-screen .guild-player-name {
+  color: #ffe9b0; font-size: 13px; font-weight: 800; letter-spacing: .5px;
+  text-shadow: 0 1px 0 #2e1209;
+}
+/* 等级行：参考图那条金色经验条，用伪元素画 */
+.home-screen .guild-player-rank {
+  position: relative;
+  color: #ffd98a; font-size: 10px; padding-bottom: 6px;
+}
+.home-screen .guild-player-rank::after {
+  content: ''; position: absolute; left: 0; bottom: 0; width: 96px; height: 5px;
+  border: 1px solid #7a3220; border-radius: 1px;
+  background: linear-gradient(90deg, #e8b95c 0%, #ffd98a 56%, rgba(120, 60, 30, .85) 56%);
+}
+.home-screen .guild-profile-arrow { color: #e8b95c; font-size: 15px; }
 
-/* ---------------- 模式区容器：深红木底板 ---------------- */
-/* 原来这块是墨绿渐变，是整屏「绿色调」的主要来源。改成深红木色后
-   与米黄卡片、金色描边形成参考图那种暖色对比。 */
+/* 标题：用素材包成品 logo 图（自带宝石徽记与红丝带） */
+/* 标题必须脱离 header 的 flex 流：header 是横向排列，
+   玩家条 order:-1 后会把 logo 挤到右侧并被 right 边界裁掉。
+   绝对定位到舞台顶部正中，才是参考图的位置。 */
+.home-screen .guild-wordmark {
+  position: absolute;
+  left: 50%; top: 2px;
+  transform: translateX(-50%);
+  gap: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.home-screen .guild-brand-gem { display: none; }
+.home-screen .guild-brand-title {
+  width: 176px; height: 117px;
+  font-size: 0;                                   /* 文字由图片承载 */
+  background-image: url("../../assets/lobby2/brand/title.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  image-rendering: pixelated;
+  text-shadow: none;
+}
+.home-screen .guild-brand-divider { display: none; }
+/* 副标：参考图红丝带，收成小胶囊贴在标题下 */
+.home-screen .guild-brand-subtitle {
+  position: absolute; left: 50%; top: 104px; transform: translateX(-50%);
+  padding: 1px 15px;
+  font-size: 10px; letter-spacing: 3px; color: #ffe9b0;
+  background: linear-gradient(180deg, #a8322a, #7a1f18);
+  border: 1px solid #e8b95c; border-radius: 2px;
+  box-shadow: 0 2px 0 rgba(46, 18, 9, .6);
+  white-space: nowrap;
+}
+/* 在线人数：挪到标题下方，避免挤占货币位 */
+.home-screen .guild-online {
+  position: absolute; right: 16px; top: 66px;
+  border: 1px solid rgba(232, 185, 92, .55);
+  border-radius: 2px;
+  background: rgba(46, 18, 9, .78);
+  padding: 2px 9px;
+  box-shadow: none;
+}
+.home-screen .guild-online-num { color: #ffe9b0; font-size: 11px; font-weight: 800; }
+.home-screen .guild-online-label { color: #e6cd9c; font-size: 10px; }
+
+
+/* ---------------- 3. 模式区：按参考图比例重排 ----------------
+   参考图实测（换算到 1080x560 舞台）：
+     模式卡 195x241（比例 1:1.24），间距 21，插画 157 高，卡名 84 高
+     模式区整体 left:148 top:97，宽 328（两张卡 + 间距）
+   旧版是 left:16 top:64 宽 664 高 400，卡片被拉得又宽又扁，
+   与参考图差异最大，所以这里显式覆盖尺寸。 */
 .home-screen .guild-modes {
-  border: 2px solid rgba(143, 63, 52, .72);
+  left: 118px; right: auto; top: 88px;
+  width: 400px; height: 366px;
+  padding: 10px 12px 12px;
+  border: 2px solid #7a3220;
   border-radius: 3px;
-  background: linear-gradient(180deg, rgba(58, 30, 24, .90), rgba(40, 20, 16, .94));
+  background: linear-gradient(180deg, rgba(92, 36, 24, .92), rgba(56, 20, 14, .95));
   box-shadow:
-    inset 0 1px 0 rgba(255, 230, 180, .10),
-    0 5px 0 rgba(24, 12, 9, .5),
-    0 12px 30px rgba(0, 0, 0, .34);
+    inset 0 1px 0 rgba(255, 230, 180, .12),
+    0 4px 0 rgba(30, 10, 6, .55),
+    0 10px 26px rgba(0, 0, 0, .38);
 }
-
-/* ---------------- 模式卡：像素面板 ---------------- */
-.home-screen .guild-modes-title {
-  color: #ffe9b0;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 0 #4a2019;
+.home-screen .guild-modes-head { height: 24px; }
+.home-screen .guild-modes-grid {
+  height: 300px;
+  gap: 18px;
+  margin-top: 8px;
+  justify-content: center;
 }
-.home-screen .guild-more { color: #ffd9a0; }
-
+/* 卡片固定为参考图比例 */
 .home-screen .guild-mode-chip {
-  border: 3px solid #6b2f2a;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #f0dcb4, #e0c791);
+  flex: 0 0 168px;
+  width: 168px;
+  height: 288px;
+  border: 2px solid #c89440;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #8f2e2a, #6d1f1c);
   box-shadow:
     0 0 0 2px #e8b95c,
-    0 6px 0 #3d1a15,
-    0 10px 18px rgba(0, 0, 0, .38);
+    0 0 0 3px #7a3220,
+    0 4px 0 #4a1710,
+    0 8px 18px rgba(0, 0, 0, .44),
+    inset 0 0 20px rgba(0, 0, 0, .28);
   transition: transform 90ms steps(2), box-shadow 90ms steps(2);
 }
-/* 选中态：亮金外框 + 略微上浮，呼应参考图里被绿勾圈住的那张卡 */
+/* 插画区：4:3.2 比例，占卡片上部约 65% */
+.home-screen .guild-mode-art { height: 190px; }
+/* 卡名区占下部约 35% */
+.home-screen .guild-mode-copy { padding: 6px 8px 10px; }
+
+/* 选中态：亮绿外框（参考图就是绿色高亮圈 + 绿勾） */
 .home-screen .guild-mode-chip.is-active {
-  border-color: #8f3f34;
+  border-color: #4f9d4a;
   box-shadow:
-    0 0 0 3px #ffe9b0,
-    0 0 0 5px #c89440,
-    0 6px 0 #3d1a15,
-    0 12px 22px rgba(255, 200, 90, .22);
+    0 0 0 3px #7fd07a,
+    0 0 0 5px #2d5c2a,
+    0 5px 0 #4a1710,
+    0 10px 22px rgba(0, 0, 0, .46);
 }
-/* 插画区：用 contain 而不是 cover —— 素材是完整构图（筹码堆、放大镜），
-   cover 会把两侧裁掉并放大糊成色块；contain 保持原始比例完整呈现，
-   留出的空档由卡片底色补上，观感更接近参考图里「插画完整居中」。 */
+/* 插画：完整显示不裁切，底色用红丝绒补 */
 .home-screen .guild-mode-scene {
   background-size: contain;
-  background-position: center 46%;
+  background-position: center 38%;
   background-repeat: no-repeat;
+  background-color: #6d1f1c;
   image-rendering: pixelated;
-  background-color: #4a2019;
 }
-.home-screen .guild-mode-scene.is-standard { background-image: url("../../assets/lobby/mode/standard.png"); }
-.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby/mode/entertain.png"); }
+.home-screen .guild-mode-scene.is-standard { background-image: url("../../assets/lobby2/mode/standard.png"); }
+.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby2/mode/entertain.png"); }
+/* 插画底部淡出到米黄卡名区，避免生硬切线 */
 .home-screen .guild-mode-art-shade {
-  background: linear-gradient(0deg, rgba(240, 220, 180, .92), rgba(240, 220, 180, 0));
+  background: linear-gradient(0deg, rgba(245, 229, 196, 1) 0%, rgba(245, 229, 196, .94) 10%, rgba(245, 229, 196, 0) 58%);
 }
 .home-screen .guild-mode-copy {
-  background: linear-gradient(180deg, #f0dcb4, #e6cd9c);
+  background: linear-gradient(180deg, #f5e5c4, #e6cd9c);
+  padding-top: 8px;
 }
 .home-screen .guild-mode-name {
-  color: #4a2019;
-  font-size: 21px;
-  font-weight: 900;
-  letter-spacing: 2px;
-  text-shadow: 0 1px 0 #fff6de;
+  color: #3d1a15; font-size: 19px; font-weight: 900; letter-spacing: 2px;
+  text-shadow: 0 1px 0 #fff8e4;
 }
-.home-screen .guild-mode-tagline { color: #6b3f2e; }
+.home-screen .guild-mode-tagline { color: #6b3f2e; font-size: 10px; }
 .home-screen .guild-mode-line { background: #c89440; }
-.home-screen .guild-mode-ornament text { color: #c89440; }
-/* 选中勾：实心方块，不用圆角 */
+.home-screen .guild-mode-ornament text { color: #c89440; font-size: 9px; }
+/* 选中勾：实心绿方块 + 白勾 */
 .home-screen .guild-mode-check {
   background: #4f9d4a;
-  border: 2px solid #d9f0c8;
+  border: 2px solid #eaffd8;
   border-radius: 2px;
   color: #fff;
-  box-shadow: 0 2px 0 #2d5c2a;
+  box-shadow: 0 0 0 1px #2d5c2a, 0 2px 0 #2d5c2a;
 }
 
-/* ---------------- 右侧配置面板 ---------------- */
+/* ---------------- 4. 右侧配置面板 ---------------- */
 .home-screen .guild-panel {
-  border: 3px solid #6b2f2a;
+  border: 3px solid #7a3220;
   border-radius: 3px;
-  background: linear-gradient(180deg, #f0dcb4 0%, #e8d0a4 100%);
+  background: linear-gradient(180deg, #f0dcb4 0%, #e6cd9c 72%, #dcc08a 100%);
   box-shadow:
     0 0 0 2px #e8b95c,
-    0 7px 0 #3d1a15,
-    0 14px 26px rgba(0, 0, 0, .40);
+    0 0 0 4px #8f2e2a,
+    0 6px 0 #4a1710,
+    0 14px 28px rgba(0, 0, 0, .46);
 }
-.home-screen .guild-panel-overline { color: #8f3f34; }
+.home-screen .guild-panel-overline { color: #8f2e2a; font-size: 9px; letter-spacing: 2px; }
 .home-screen .guild-panel-title {
-  color: #4a2019;
-  font-weight: 900;
-  letter-spacing: 2px;
-  text-shadow: 0 1px 0 #fff6de;
+  color: #3d1a15; font-size: 20px; font-weight: 900;
+  text-shadow: 0 1px 0 #fff8e4;
 }
-.home-screen .guild-panel-subtitle { color: #6b3f2e; line-height: 1.5; }
+.home-screen .guild-panel-subtitle { color: #6b3f2e; font-size: 10.5px; line-height: 1.55; }
 .home-screen .guild-detail-crest {
-  border: 2px solid #c89440;
-  border-radius: 2px;
-  background: #fff6de;
+  border: 2px solid #c89440; border-radius: 2px;
+  background: #fff8e4;
   box-shadow: inset 0 0 0 1px #e8b95c;
 }
 .home-screen .guild-detail-line { background: #c89440; }
 .home-screen .guild-detail-rule text { color: #c89440; }
 
-/* 人数选择：米黄底 + 深棕描边，选中变亮金 */
-.home-screen .guild-config-label { color: #6b3f2e; font-weight: 700; }
+/* 人数选择：三格，选中格金底（参考图 2/3/4 人） */
+.home-screen .guild-config-label { color: #6b3f2e; font-size: 11px; font-weight: 700; }
 .home-screen .guild-count-pick {
-  border: 2px solid #c89440;
-  border-radius: 2px;
-  background: #fff6de;
+  border: 2px solid #c89440; border-radius: 2px;
+  background: #fff8e4; padding: 2px; gap: 2px;
 }
-.home-screen .guild-count-option { color: #6b3f2e; border-radius: 0; font-weight: 700; }
+.home-screen .guild-count-option {
+  color: #6b3f2e; border-radius: 0; font-size: 12px; font-weight: 700;
+  padding: 6px 0;
+}
 .home-screen .guild-count-option.is-active {
   background: linear-gradient(180deg, #ffe08a, #e8b95c);
-  color: #4a2019;
+  color: #3d1a15;
   box-shadow: inset 0 0 0 2px #c89440;
 }
 
-/* 主按钮：红底白字大按钮（对应参考图「开始人机对局」） */
+/* 主按钮：红底 + 白字（参考图「开始人机对局」） */
 .home-screen .guild-quick {
-  border: 3px solid #6b2f2a;
+  border: 2px solid #e8b95c;
   border-radius: 3px;
-  background: linear-gradient(180deg, #e0574a 0%, #c93e33 52%, #a72e26 100%);
+  background: linear-gradient(180deg, #d63b30 0%, #b02a22 52%, #8d1f19 100%);
   box-shadow:
-    0 0 0 2px #e8b95c,
-    0 5px 0 #6b1f18,
-    0 9px 16px rgba(0, 0, 0, .34),
-    inset 0 1px 0 rgba(255, 220, 190, .45);
+    0 0 0 2px #7a3220,
+    0 4px 0 #5c120d,
+    0 8px 14px rgba(0, 0, 0, .40),
+    inset 0 1px 0 rgba(255, 220, 190, .50);
 }
 .home-screen .guild-quick-title {
-  color: #fff6de;
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 0 #6b1f18;
+  color: #fff8e4; font-size: 17px; font-weight: 900; letter-spacing: 1px;
+  text-shadow: 0 2px 0 #6d120d;
 }
-.home-screen .guild-quick-sub { color: #ffd9b0; }
-.home-screen .guild-quick-arrow { color: #fff6de; }
-
-/* 次级按钮：蓝（创建）/ 绿（加入），对应参考图底部两颗 */
-.home-screen .guild-room-actions { gap: 10px; }
-.home-screen .guild-action {
-  border: 2px solid #2e1a14;
-  border-radius: 3px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: #fff6de;
-  box-shadow: 0 3px 0 #2e1a14, inset 0 1px 0 rgba(255, 255, 255, .30);
-}
-.home-screen .guild-action:nth-child(1) {
-  background: linear-gradient(180deg, #4a86d8, #2f5aa8);
-}
-.home-screen .guild-action:nth-child(2) {
-  background: linear-gradient(180deg, #57a84f, #3a7a35);
-}
-.home-screen .guild-action-pressed { transform: translateY(2px); box-shadow: 0 1px 0 #2e1a14; }
-
-/* ---------------- 底部导航 ---------------- */
-.home-screen .guild-nav {
-  border: 2px solid #6b2f2a;
-  border-radius: 3px;
-  background: linear-gradient(180deg, rgba(58, 30, 24, .94), rgba(38, 19, 15, .96));
-  box-shadow: 0 4px 0 #2e1a14, inset 0 1px 0 rgba(255, 230, 180, .14);
-}
-/* 文字颜色必须跟着容器一起覆盖：原样式 .guild-nav-item text 是浅灰金，
-   只用容器 color 管不到子节点，亮金底上会变成「看不见的字」。 */
-.home-screen .guild-nav-item { color: #e6cd9c; }
-.home-screen .guild-nav-item text { color: #e6cd9c; }
-/* 首页项：亮金底 + 深棕字，与参考图一致 */
-.home-screen .guild-nav-item:first-child {
-  background: linear-gradient(180deg, #ffe08a, #e8b95c);
-  box-shadow: inset 0 0 0 2px #c89440;
-}
-.home-screen .guild-nav-item:first-child text {
-  color: #4a2019;
-  font-weight: 800;
-  text-shadow: 0 1px 0 #fff6de;
-}
-.home-screen .guild-nav-item:first-child .guild-icon { color: #8f3f34; }
-.home-screen .guild-nav-hover { background: rgba(255, 230, 180, .16); }
-.home-screen .guild-nav .guild-icon-text { color: #e8b95c; }
-.home-screen .guild-nav-badge {
-  background: #d94a3d;
-  border: 1px solid #fff6de;
+.home-screen .guild-quick-sub { color: #ffd0a8; font-size: 9px; }
+.home-screen .guild-quick-arrow {
+  color: #fff8e4;
+  background: rgba(109, 18, 13, .55);
+  border: 1px solid rgba(255, 220, 190, .38);
   border-radius: 2px;
-  color: #fff6de;
 }
 
-/* ---------------- 提示条 ---------------- */
+/* 次级按钮：蓝（创建）/ 绿（加入） */
+.home-screen .guild-room-actions { gap: 8px; }
+.home-screen .guild-action {
+  border: 2px solid #e8b95c;
+  border-radius: 3px;
+  font-size: 12px; font-weight: 800;
+  color: #fff8e4;
+  box-shadow: 0 0 0 2px #7a3220, 0 3px 0 #2e1209, inset 0 1px 0 rgba(255, 255, 255, .34);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
+}
+.home-screen .guild-action:nth-child(1) { background: linear-gradient(180deg, #4a86d8, #2f5aa8); }
+.home-screen .guild-action:nth-child(2) { background: linear-gradient(180deg, #57a84f, #3a7a35); }
+.home-screen .guild-action-pressed { transform: translateY(2px); box-shadow: 0 0 0 2px #7a3220, 0 1px 0 #2e1209; }
+/* 按钮内图标换素材包独立像素图标 */
+.home-screen .guild-icon-table,
+.home-screen .guild-icon-door {
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+  image-rendering: pixelated;
+}
+.home-screen .guild-icon-table { background-image: url("../../assets/lobby2/ui/nav_cards.png"); }
+.home-screen .guild-icon-door { background-image: url("../../assets/lobby2/ui/nav_friends.png"); }
+
+/* ---------------- 5. 底部导航 ---------------- */
+.home-screen .guild-nav {
+  border: 2px solid #e8b95c;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #7a1f18, #5c120d);
+  box-shadow: 0 0 0 2px #3d0e0a, 0 4px 0 #2e0a07, inset 0 1px 0 rgba(255, 230, 180, .20);
+  padding: 4px 6px;
+  height: 60px;
+}
+.home-screen .guild-nav-item { color: #ffe9b0; border-radius: 2px; gap: 5px; height: 48px; }
+/* 文字必须单独覆盖：index.wxss 里 .guild-nav-item text 是浅灰金 */
+.home-screen .guild-nav-item text {
+  color: #ffe9b0; font-size: 11px; font-weight: 700;
+  text-shadow: 0 1px 0 rgba(46, 10, 7, .8);
+}
+/* 首页项：金底 + 深棕字（参考图第一格） */
+.home-screen .guild-nav-item:first-child {
+  background: linear-gradient(180deg, #ffd98a, #e8b95c);
+  box-shadow: inset 0 0 0 2px #c89440, 0 2px 0 #a87828;
+}
+.home-screen .guild-nav-item:first-child text { color: #3d1a15; text-shadow: 0 1px 0 #fff8e4; }
+/* 参考图底栏没有竖分割线，靠间距区分 */
+.home-screen .guild-nav-item + .guild-nav-item::before { display: none; }
+.home-screen .guild-nav-hover { background: rgba(255, 230, 180, .16); }
+.home-screen .guild-nav-badge {
+  background: #d63b30; border: 1px solid #fff8e4; border-radius: 2px;
+  color: #fff8e4; font-size: 9px;
+}
+/* 导航图标：素材包独立像素图标替换原来的 CSS 几何图形 */
+.home-screen .guild-nav .guild-icon {
+  width: 22px; height: 22px;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+  image-rendering: pixelated;
+}
+.home-screen .guild-nav-item:nth-child(1) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_home.png"); }
+.home-screen .guild-nav-item:nth-child(2) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_ranking.png"); }
+.home-screen .guild-nav-item:nth-child(3) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_cards.png"); }
+.home-screen .guild-nav-item:nth-child(4) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_bag.png"); }
+.home-screen .guild-nav-item:nth-child(5) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_achievement.png"); }
+/* 文字符号图标（⚭ ♛ 等）在像素皮肤下突兀，隐藏改由图承载 */
+.home-screen .guild-nav-item .guild-icon-text {
+  font-size: 0; color: transparent; line-height: 0;
+}
+
+/* ---------------- 6. 商人立绘：左下角 ---------------- */
+/* 用伪元素承载，不新增 WXML 节点（避免影响既有布局与事件绑定） */
+.home-screen::before {
+  content: '';
+  position: absolute;
+  left: max(2px, env(safe-area-inset-left));
+  bottom: 66px;
+  width: 168px; height: 124px;
+  background-image: url("../../assets/lobby2/char/merchant.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  image-rendering: pixelated;
+  z-index: 1;
+  pointer-events: none;
+  /* 底部渐隐，与桌布自然融合并遮住原图裁切硬边 */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 74%, rgba(0, 0, 0, .30) 94%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 74%, rgba(0, 0, 0, .30) 94%, transparent 100%);
+}
+
+/* ---------------- 7. 提示条 ---------------- */
 .home-screen .guild-notice {
-  border: 2px solid #6b2f2a;
-  border-radius: 3px;
-  background: rgba(38, 19, 15, .92);
+  border: 2px solid #e8b95c; border-radius: 2px;
+  background: rgba(61, 22, 15, .94);
   color: #ffe9b0;
-  box-shadow: 0 3px 0 #2e1a14;
+  box-shadow: 0 3px 0 #2e1209;
 }
 
-/* ---------------- 大厅弹层：与面板同一套纸面语言 ---------------- */
+/* ---------------- 8. 大厅弹层：同一套纸面语言 ---------------- */
 .home-screen .guild-dialog {
-  border: 3px solid #6b2f2a;
-  border-radius: 3px;
+  border: 3px solid #7a3220; border-radius: 3px;
   background: linear-gradient(180deg, #f0dcb4, #e6cd9c);
   box-shadow:
-    0 0 0 2px #e8b95c,
-    0 8px 0 #3d1a15,
-    0 16px 30px rgba(0, 0, 0, .5);
+    0 0 0 2px #e8b95c, 0 0 0 4px #8f2e2a,
+    0 8px 0 #4a1710, 0 16px 30px rgba(0, 0, 0, .52);
 }
-.home-screen .guild-dialog .dialog-title {
-  color: #4a2019;
-  text-shadow: 0 1px 0 #fff6de;
-}
-.home-screen .guild-dialog-close { color: #8f3f34; }
-.home-screen .guild-dialog .theme-picker-label { color: #4a2019; }
+.home-screen .guild-dialog .dialog-title { color: #3d1a15; text-shadow: 0 1px 0 #fff8e4; }
+.home-screen .guild-dialog-close { color: #8f2e2a; }
+.home-screen .guild-dialog .theme-picker-label { color: #3d1a15; }
 .home-screen .guild-dialog .theme-picker-note { color: #8a5a3e; }
 .home-screen .guild-dialog .guild-config-label { color: #6b3f2e; }
 .home-screen .guild-dialog .count-chip,
 .home-screen .guild-dialog .timer-chip {
-  border: 2px solid #c89440;
-  border-radius: 2px;
-  background: #fff6de;
-  color: #6b3f2e;
-  font-weight: 700;
+  border: 2px solid #c89440; border-radius: 2px;
+  background: #fff8e4; color: #6b3f2e; font-weight: 700;
 }
 .home-screen .guild-dialog .count-chip.is-active,
 .home-screen .guild-dialog .timer-chip.is-active {
   background: linear-gradient(180deg, #ffe08a, #e8b95c);
-  color: #4a2019;
+  color: #3d1a15;
   box-shadow: inset 0 0 0 2px #c89440;
 }
 .home-screen .guild-dialog .guild-config-note { color: #8a5a3e; }
-/* 弹层内按钮 */
+.home-screen .guild-dialog .mode-choice {
+  border: 2px solid #c89440; border-radius: 2px;
+  background: #fff8e4;
+}
+.home-screen .guild-dialog .mode-choice.is-active {
+  border-color: #4f9d4a;
+  background: #f2f8e8;
+  box-shadow: inset 0 0 0 1px #7fd07a;
+}
+.home-screen .guild-dialog .mode-choice-name { color: #3d1a15; }
+.home-screen .guild-dialog .mode-choice-tag { color: #8a5a3e; }
+.home-screen .guild-dialog .mode-choice-desc { color: #6b3f2e; }
 .home-screen .guild-dialog .btn {
-  border: 2px solid #2e1a14;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #f6e8c8, #e0c791);
-  color: #4a2019;
-  font-weight: 800;
-  box-shadow: 0 3px 0 #2e1a14;
+  border: 2px solid #e8b95c; border-radius: 2px;
+  background: linear-gradient(180deg, #fff8e4, #e0c791);
+  color: #3d1a15; font-weight: 800;
+  box-shadow: 0 0 0 2px #7a3220, 0 3px 0 #2e1209;
 }
 .home-screen .guild-dialog .btn-primary {
   background: linear-gradient(180deg, #4a86d8, #2f5aa8);
-  color: #fff6de;
+  color: #fff8e4;
 }
+
+/* 底栏图标去暗化：素材图标本身是彩色的，原样式 .guild-icon 带了
+   opacity:.9 与降饱和滤镜，会让像素图标发灰。 */
+.home-screen .guild-nav .guild-icon {
+  opacity: 1;
+  filter: none;
+}
+.home-screen .guild-nav-item {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+.home-screen .guild-nav-item text { font-size: 10px; }
+
+/* 「更多玩法」定位：模式区标题行右侧。
+   标题红丝带是 absolute 居中并 z-index:5，会盖住这里，
+   所以给模式区抬到 z-index:6，让「更多玩法」在丝带之上可见。 */
+.home-screen .guild-modes { z-index: 6; }
+.home-screen .guild-more { font-size: 10px; padding: 1px 4px; }
