@@ -609,6 +609,45 @@ ok('重开投票 · 弹层渲染 / catchtap 绑定 / 预览模块已注册');
 
 // 8. 本地引用检查（require 路径）
 const reqRe = /require\(['"]([^'"]+)['"]\)/g;
+// 7.15 创建房间弹层：横屏高度必须受控，否则底部按钮被 overflow:hidden 裁掉。
+//      背景：舞台固定 1080x560，弹层是它的绝对定位子层。曾因模式卡无样式
+//      （退化成 4 行纯文本）导致弹层实测 756px，底部按钮完全看不见。
+(function () {
+  const picker = read('pages/index/theme-picker.wxss');
+  const pageWxml = read('pages/index/index.wxml');
+
+  // 必须给创建弹层设高度上限，且是可收缩的 flex 列
+  if (!/\.guild-dialog\.is-create\s*\{[^}]*max-height/.test(picker)) {
+    fail('创建房间弹层缺少 max-height（内容会撑破 560px 舞台，底部按钮被裁）');
+  }
+  if (picker.indexOf('overflow-y: auto') < 0) {
+    fail('创建房间弹层主体必须可滚动，否则内容超出时静默丢失');
+  }
+  // flex 子项必须允许收缩，否则 max-height 形同虚设
+  if (!/min-height:\s*0/.test(picker)) {
+    fail('滚动主体必须写 min-height:0，否则 flex 子项不收缩、max-height 失效');
+  }
+
+  // 模式卡必须有真实样式：无样式会退化成块级文本行，4 个模式各占满一行
+  ['mode-choices', 'mode-choice', 'mode-choice-name', 'mode-choice-desc'].forEach(function (c) {
+    if (picker.indexOf('.' + c) < 0) {
+      fail('theme-picker.wxss 缺少 .' + c + ' 样式（模式卡会退化成一整行纯文本）');
+    }
+  });
+  // 模式与主题都必须固定两列网格：用 flex-wrap 时宽容器会挤成 3 列，
+  // 第 4 张单独换行，白占一整行高度
+  const gridCount = (picker.match(/grid-template-columns:\s*1fr\s+1fr/g) || []).length;
+  if (gridCount < 2) {
+    fail('对局模式与房间主题都必须固定 2 列网格（当前只找到 ' + gridCount + ' 处）');
+  }
+  // WXML 侧：描述必须与 tag 并排，分成两行会把卡片撑高约 20px
+  if (pageWxml.indexOf('mode-choice-sub') < 0) {
+    fail('模式卡的 tag 与描述应并排一行（mode-choice-sub），分两行会撑高弹层');
+  }
+
+  ok('创建房间弹层 · 高度上限 / 可滚动 / 2 列网格 / 模式卡样式齐全');
+})();
+
 let qm;
 while ((qm = reqRe.exec(pageJs)) !== null) {
   const target = path.join(ROOT, 'pages/index', qm[1]);

@@ -781,8 +781,10 @@
                       class="mode-choice {{item.active ? 'is-active' : ''}} {{item.available ? '' : 'is-locked'}}"
                       bindtap="onSelectMode" data-key="{{item.key}}" hover-class="theme-choice-hover">
                   <text class="mode-choice-name">{{item.name}}</text>
-                  <text class="mode-choice-tag">{{item.tag}}</text>
-                  <text class="mode-choice-desc">{{item.desc}}</text>
+                  <view class="mode-choice-sub">
+                    <text class="mode-choice-tag">{{item.tag}}</text>
+                    <text class="mode-choice-desc">{{item.desc}}</text>
+                  </view>
                 </view>
               </view>
             </view>
