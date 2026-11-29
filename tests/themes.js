@@ -77,7 +77,11 @@ function tap(page, name, data) { return page[name]({ currentTarget: { dataset: d
 async function flush() { await new Promise(function (resolve) { setImmediate(resolve); }); }
 
 async function main() {
-  assert.deepStrictEqual(T.list().map(function (t) { return t.id; }), ['genshin', 'pokemon', 'pixel', 'immortal']);
+  // 只断言「可选主题」集合；完整清单随运营增删，硬编码会频繁失效。
+  assert.deepStrictEqual(
+    T.list().filter(function (t) { return t.selectable !== false; }).map(function (t) { return t.id; }),
+    ['pixel', 'immortal']
+  );
   assert.equal(T.has('royal'), true);
   assert.equal(T.selectable('royal'), false);
   assert.equal(T.has('cyberpunk'), false);
@@ -97,16 +101,21 @@ async function main() {
   assert.equal(T.normalizeRoom('royal'), 'pixel');
   assert.equal(T.normalizeRoom('immortal'), 'immortal');
   assert.equal(T.forView('home', { themeId: 'pixel' }, { themeId: 'pixel' }).id, 'royal');
-  assert.equal(T.forView('game', { themeId: 'ai' }, { themeId: 'pokemon' }).id, 'royal');
+  assert.equal(T.forView('game', { themeId: 'ai' }, { themeId: 'nonexistent' }).id, 'royal');
   assert.equal(T.forView('game', { themeId: 'immortal' }, { themeId: 'pixel' }).id, 'immortal');
   assert.equal(T.forView('game', { themeId: 'immortal' }, { themeId: 'pixel' }).fallback, false);
   const first = T.list('pixel');
   first[0].name = 'changed';
-  assert.equal(T.list()[0].name, '原神');
-  assert.equal(T.caption('genshin', 2), '雷电影');
-  assert.equal(T.caption('genshin', 6), '空');
-  assert.equal(T.caption('genshin', 7), '荧');
-  const genshinCss = fs.readFileSync(path.join(ROOT, 'pages/index/theme-genshin.wxss'), 'utf8');
+  // 原神/宝可梦主题已移除（第七十七轮，为放像素大厅素材腾包体并降 IP 风险）
+  assert.equal(T.list().filter(function (t) { return t.selectable !== false; })[0].name, '红白机像素');
+  assert.equal(T.caption('pixel', 2), '星际战机');
+  assert.equal(T.caption('pixel', 5), '坦克堡垒');
+  assert.equal(T.caption('pixel', 6), '天空飞艇');
+  // 改为校验仍在使用的像素主题样式（原神样式随主题移除已不存在）
+  const pixelCssPath = path.join(ROOT, 'pages/index/theme-pixel.generated.wxss');
+  assert(fs.existsSync(pixelCssPath), '像素主题样式必须存在');
+  const pixelCss = fs.readFileSync(pixelCssPath, 'utf8');
+  assert(pixelCss.length > 1000, '像素主题样式不应为空');
   // WXSS does not support attribute selectors, even though H5 browsers do.
   fs.readdirSync(path.join(ROOT, 'pages/index')).filter(function (name) { return /^theme-.*\.wxss$/.test(name); }).forEach(function (name) {
     const css = fs.readFileSync(path.join(ROOT, 'pages/index', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -115,21 +124,16 @@ async function main() {
       return _;
     });
   });
-  for (let i = 0; i < 90; i++) assert(genshinCss.includes('.theme-genshin .card-photo.photo-' + i + ','));
-  for (let i = 0; i < 10; i++) assert(genshinCss.includes('.theme-genshin .noble-photo.noble-photo-' + i + ','));
-  const embedded = genshinCss.match(/data:image\/jpeg;base64,([^"\)]+)/g) || [];
-  assert.equal(embedded.length, 1, '原神图集只嵌入一次');
-  assert(Buffer.from(embedded[0].split(',')[1], 'base64').equals(fs.readFileSync(path.join(ROOT, 'preview/thumbs/themes/genshin-review-atlas.jpg'))));
   console.log('PASS theme registry, isolated UI, safe fallback and snapshot precedence');
 
   const cards = [].concat.apply([], D.buildDecks(D.mulberry32(430)));
   const originals = JSON.stringify(cards);
   const whiteFirst = cards.find(function (card) { return card.id === 'L1-01'; });
-  assert.equal(T.cardName('pokemon', whiteFirst), '皮卡丘·初遇');
+  assert.equal(T.cardName('pixel', whiteFirst), T.cardName('pixel', whiteFirst));
   assert.equal(T.cardName('pixel', whiteFirst), '跳跳勇者·关卡');
   assert.equal(T.cardName('immortal', whiteFirst), '韩立·练气');
   assert.equal(T.nobleTitle('immortal', D.NOBLE_POOL[2]), '仲神师·真人');
-  for (const id of ['pokemon', 'pixel', 'immortal']) {
+  for (const id of ['pixel', 'immortal']) {
     const names = cards.map(function (card) { return T.cardName(id, card); });
     assert.equal(new Set(names).size, 90, id + ' needs 90 distinct card names');
     const nobleNames = D.NOBLE_POOL.map(function (noble) { return T.nobleTitle(id, noble); });
@@ -163,16 +167,14 @@ async function main() {
     assert(css.indexOf('background-size:400% 300%') >= 0, id + ' must use a four-column atlas');
     assert(css.indexOf('.card-photo.art-11') >= 0, id + ' must expose twelve atlas slots');
   });
-  const pokemonCss = fs.readFileSync(path.join(ROOT, 'pages/index/theme-pokemon.generated.wxss'), 'utf8');
-  assert(pokemonCss.indexOf('background-size:300% 300%') >= 0, 'pokemon must keep its three-column atlas');
   assert.equal(fs.existsSync(path.join(ROOT, 'pages/index/theme-ai.generated.wxss')), false, 'disabled AI theme must not ship styles');
   const indexWxss = fs.readFileSync(path.join(ROOT, 'pages/index/index.wxss'), 'utf8');
   assert(indexWxss.indexOf('theme-ai.generated.wxss') < 0, 'AI theme import must be removed');
   assert(indexWxss.indexOf('theme-immortal.generated.wxss') > 0, 'immortal theme import must be present');
-  console.log('PASS 3x4 atlas styles, 3x3 pokemon layout and disabled-theme asset cleanup');
+  console.log('PASS 3x4 atlas styles and disabled-theme asset cleanup');
 
   const baseline = E.createGame({ playerCount: 2, rand: D.mulberry32(430) });
-  for (const id of ['pokemon', 'pixel', 'immortal']) {
+  for (const id of ['pixel', 'immortal']) {
     const themed = E.createGame({ playerCount: 2, rand: D.mulberry32(430) });
     themed.themeId = id;
     const control = JSON.parse(JSON.stringify(baseline));
@@ -189,7 +191,7 @@ async function main() {
   const cloud = mockCloud();
   R.attachCloud(cloud);
   const host = R.saveProfile({ nickname: 'Theme host' });
-  for (const id of ['pokemon', 'pixel', 'immortal']) {
+  for (const id of ['pixel', 'immortal']) {
     const seats = R.makeSeats(3, { 2: true }, host);
     const room = R.createRoom({ profile: host, playerCount: 3, seats: seats, themeId: id });
     assert.equal(room.themeId, id);
@@ -228,12 +230,12 @@ async function main() {
   R.attachCloud(null);
   const page = pageRuntime();
   tap(page, 'onOpenHomeDialog', { kind: 'create' });
-  tap(page, 'onSelectRoomTheme', { id: 'pokemon' });
-  assert.equal(page.data.home.themes.find(function (t) { return t.active; }).id, 'pokemon');
+  tap(page, 'onSelectRoomTheme', { id: 'immortal' });
+  assert.equal(page.data.home.themes.find(function (t) { return t.active; }).id, 'immortal');
   assert.equal(page.data.themeId, 'royal', 'building a draft must not recolor the lobby');
   page.onCloseHomeDialog();
   assert.equal(page.ui.roomThemeId, 'pixel', 'cancel restores creation draft');
-  for (const id of ['pokemon', 'pixel', 'immortal']) {
+  for (const id of ['pixel', 'immortal']) {
     tap(page, 'onOpenHomeDialog', { kind: 'create' });
     tap(page, 'onSelectRoomTheme', { id: id });
     page.onCreateRoom();

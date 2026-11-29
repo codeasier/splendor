@@ -587,17 +587,36 @@ const boot = `
 })();
 `.replace(/<\/script/gi, '<\\/script');
 
-// WXSS 支持 @import：把相对导入展开成内联 CSS，让预览页与小程序读到同一份样式
-function readWxss(rel, depth) {
+/**
+ * 修正 WXSS 内 url() 的相对路径。
+ * ------------------------------------------------------------------
+ * WXSS 里的相对路径以「该 wxss 文件所在目录」为基准，但预览把所有样式
+ * 内联进根目录的 index.html，基准目录变了，路径就会 404。
+ * 这里把每个文件里的 ../ 前缀按它相对项目根的深度换算成预览页可用的路径。
+ *
+ * 例：pages/index/lobby-pixel.wxss 里的 ../../assets/x.png
+ *     → 文件在 pages/index（深度 2），../../ 正好回到根，结果为 assets/x.png
+ */
+function resolveWxssUrls(rel, depth) {
   const src = read(rel);
   if (depth > 4) return src;
-  return src.replace(/@import\s+["']([^"']+)["']\s*;/g, function (_, f) {
+  const dirDepth = path.posix.dirname(rel).split('/').filter(function (p) { return p && p !== '.'; }).length;
+  const fix = function (text) {
+    return text.replace(/url\((["']?)((?:\.\.\/)+)([^)"']+)\1\)/g, function (whole, q, dots, rest) {
+      // 每个 ../ 消掉一层目录
+      const layers = (dots.match(/\.\.\//g) || []).length;
+      if (layers !== dirDepth) return whole;      // 深度不一致说明不是从根算的，保持原样
+      return 'url(' + q + rest + q + ')';
+    });
+  };
+  const out = fix(src);
+  return out.replace(/@import\s+["']([^"']+)["']\s*;/g, function (_, f) {
     const child = path.posix.join(path.posix.dirname(rel), f);
-    return '\n/* ' + child + ' */\n' + readWxss(child, depth + 1) + '\n';
+    return '\n/* ' + child + ' */\n' + resolveWxssUrls(child, depth + 1) + '\n';
   });
 }
 
-const wxss = readWxss('app.wxss', 0) + '\n' + readWxss('pages/index/index.wxss', 0);
+const wxss = resolveWxssUrls('app.wxss', 0) + '\n' + resolveWxssUrls('pages/index/index.wxss', 0);
 
 const css = `
 html, body {

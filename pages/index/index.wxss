@@ -1,9 +1,10 @@
 @import "art.wxss";
 @import "theme-picker.wxss";
-@import "theme-pokemon.generated.wxss";
 @import "theme-pixel.generated.wxss";
 @import "theme-immortal.generated.wxss";
-@import "theme-genshin.wxss";
+/* 像素港口大厅皮肤必须放在最后：它靠同名选择器覆盖前五个文件的配色，
+   提前引入会被后面的主题样式反覆盖。 */
+@import "lobby-pixel.wxss";
 
 /* ==================================================================
  * 璀璨宝石 · 皇家典藏版 2.5D 实体牌桌 (Renaissance Royal Edition)
