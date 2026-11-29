@@ -686,10 +686,8 @@
       <view class="guild-modes">
         <view class="guild-modes-head">
           <text class="guild-modes-title">对局模式</text>
-          <view wx:if="{{home.hasMoreModes}}" class="guild-more" bindtap="onOpenMoreModes" hover-class="guild-more-hover">
-            <text>更多玩法</text>
-            <text class="guild-more-arrow">›</text>
-          </view>
+          <!-- 「更多玩法」入口已移到下方占位排的第一格（与参考图一致），
+               这里不再重复放文字链。 -->
         </view>
         <view class="guild-modes-grid">
           <view wx:for="{{home.featuredModes}}" wx:key="key"
@@ -707,6 +705,23 @@
               </view>
               <text class="guild-mode-tagline">{{item.tagline}}</text>
             </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 未开放玩法：参考图里这是**模式区之外**的独立一排，横跨左侧。
+           只做展示，不绑定任何点击事件 —— 数据来自 available:false，
+           引擎没实现规则，绑事件就是假功能。 -->
+      <view wx:if="{{home.hasUpcoming}}" class="guild-upcoming">
+        <view class="guild-upcoming-more" bindtap="onOpenMoreModes" hover-class="guild-more-hover">
+          <view class="guild-upcoming-more-icon"></view>
+          <text>更多玩法</text>
+        </view>
+        <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-upcoming-item">
+          <view class="guild-upcoming-lock"></view>
+          <view class="guild-upcoming-copy">
+            <text class="guild-upcoming-name">{{item.name}}</text>
+            <text class="guild-upcoming-sub">敬请期待</text>
           </view>
         </view>
       </view>
@@ -754,15 +769,15 @@
 
       <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
       <view class="guild-nav">
-        <view class="guild-nav-item" bindtap="onOpenFriends" hover-class="guild-nav-hover">
+        <view class="guild-nav-item nav-friends" bindtap="onOpenFriends" hover-class="guild-nav-hover">
           <view class="guild-icon guild-icon-text">⚭</view>
           <text>好友</text>
           <view wx:if="{{friendsPanel.onlineCount > 0}}" class="guild-nav-badge">{{friendsPanel.onlineCount}}</view>
         </view>
-        <view class="guild-nav-item" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-text">♛</view><text>天梯榜</text></view>
-        <view class="guild-nav-item" bindtap="onOpenRecords" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-records"></view><text>对局战绩</text></view>
-        <view class="guild-nav-item" bindtap="onShowRules" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-book"></view><text>游戏规则</text></view>
-        <view class="guild-nav-item" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-settings"></view><text>对局设置</text></view>
+        <view class="guild-nav-item nav-ranking" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-text">♛</view><text>天梯榜</text></view>
+        <view class="guild-nav-item nav-records" bindtap="onOpenRecords" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-records"></view><text>对局战绩</text></view>
+        <view class="guild-nav-item nav-rules" bindtap="onShowRules" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-book"></view><text>游戏规则</text></view>
+        <view class="guild-nav-item nav-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover"><view class="guild-icon guild-icon-settings"></view><text>对局设置</text></view>
       </view>
 
       <!-- 人数、回合计时与房间号不常驻首页，只在执行相关操作时展开。 -->

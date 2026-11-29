@@ -40,12 +40,15 @@ const MAX_RECORDS = 60;
 const MAX_AVATAR_CHARS = 24000;
 const AVATAR_CACHE_TTL = 6 * 60 * 60 * 1000;
 
-/* 对局模式：标准 + 娱乐已开放；其余仅作展示，不伪装成可选 */
+/* 对局模式：标准 + 娱乐已开放；其余仅作展示，不伪装成可选。
+   注意 available:false 的项只是「占位声明」——引擎没有任何对应规则，
+   界面必须把它们渲染成不可点击的「敬请期待」，绝不能绑事件。 */
 const MODES = [
   { key: 'standard', name: '标准模式', desc: '基础规则 · 先达 15 声望获胜', available: true },
   { key: 'entertainment', name: '娱乐模式', desc: '开局选增益 · 局中可用窃取/侦察技能', available: true },
   { key: 'draft', name: '轮抽模式', desc: '牌库轮抽组牌 · 筹备中', available: false },
-  { key: 'team', name: '双人协作', desc: '两人一队共享声望 · 筹备中', available: false }
+  { key: 'team', name: '双人协作', desc: '两人一队共享声望 · 筹备中', available: false },
+  { key: 'custom', name: '自定义规则', desc: '自定目标分与牌库 · 筹备中', available: false }
 ];
 
 /* 称号按累计对局数递进；胜率不参与，避免前期一局定终身 */

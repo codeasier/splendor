@@ -129,16 +129,18 @@
 .home-screen .guild-online-label { color: #e6cd9c; font-size: 10px; }
 
 
-/* ---------------- 3. 模式区：按参考图比例重排 ----------------
-   参考图实测（换算到 1080x560 舞台）：
-     模式卡 195x241（比例 1:1.24），间距 21，插画 157 高，卡名 84 高
-     模式区整体 left:148 top:97，宽 328（两张卡 + 间距）
-   旧版是 left:16 top:64 宽 664 高 400，卡片被拉得又宽又扁，
-   与参考图差异最大，所以这里显式覆盖尺寸。 */
+/* ---------------- 3. 模式区：按参考图实测坐标 ----------------
+   实测（参考图 1667x932 换算到 1080x560 舞台）：
+     模式区   left:175 top:97  441x253
+     卡片     ~186 宽，两张 + 间隙
+     占位排   left:97  top:454 570x42（**在模式区之外**，独立一排）
+     右侧面板 left:645 top:91  428x343
+     底栏     top:547 高 52
+   旧版把占位排塞在模式区内部，结构上就与参考图不同 —— 这是最大偏差。 */
 .home-screen .guild-modes {
-  left: 118px; right: auto; top: 88px;
-  width: 400px; height: 366px;
-  padding: 10px 12px 12px;
+  left: 175px; right: auto; top: 92px;
+  width: 441px; height: 253px;
+  padding: 9px 11px 10px;
   border: 2px solid #7a3220;
   border-radius: 3px;
   background: linear-gradient(180deg, rgba(92, 36, 24, .92), rgba(56, 20, 14, .95));
@@ -146,19 +148,20 @@
     inset 0 1px 0 rgba(255, 230, 180, .12),
     0 4px 0 rgba(30, 10, 6, .55),
     0 10px 26px rgba(0, 0, 0, .38);
+  z-index: 6;
 }
-.home-screen .guild-modes-head { height: 24px; }
+.home-screen .guild-modes-head { height: 20px; }
 .home-screen .guild-modes-grid {
-  height: 300px;
-  gap: 18px;
-  margin-top: 8px;
+  height: 205px;
+  gap: 14px;
+  margin-top: 6px;
   justify-content: center;
 }
-/* 卡片固定为参考图比例 */
+/* 卡片：参考图实测约 186x205（比例接近 1:1.1，比之前更方） */
 .home-screen .guild-mode-chip {
-  flex: 0 0 168px;
-  width: 168px;
-  height: 288px;
+  flex: 0 0 186px;
+  width: 186px;
+  height: 205px;
   border: 2px solid #c89440;
   border-radius: 4px;
   background: linear-gradient(180deg, #8f2e2a, #6d1f1c);
@@ -170,10 +173,8 @@
     inset 0 0 20px rgba(0, 0, 0, .28);
   transition: transform 90ms steps(2), box-shadow 90ms steps(2);
 }
-/* 插画区：4:3.2 比例，占卡片上部约 65% */
-.home-screen .guild-mode-art { height: 190px; }
-/* 卡名区占下部约 35% */
-.home-screen .guild-mode-copy { padding: 6px 8px 10px; }
+/* 插画区：卡片上部约 62% */
+.home-screen .guild-mode-art { height: 126px; }
 
 /* 选中态：亮绿外框（参考图就是绿色高亮圈 + 绿勾） */
 .home-screen .guild-mode-chip.is-active {
@@ -338,11 +339,6 @@
   background-size: contain; background-repeat: no-repeat; background-position: center;
   image-rendering: pixelated;
 }
-.home-screen .guild-nav-item:nth-child(1) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_home.png"); }
-.home-screen .guild-nav-item:nth-child(2) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_ranking.png"); }
-.home-screen .guild-nav-item:nth-child(3) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_cards.png"); }
-.home-screen .guild-nav-item:nth-child(4) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_bag.png"); }
-.home-screen .guild-nav-item:nth-child(5) .guild-icon { background-image: url("../../assets/lobby2/ui/nav_achievement.png"); }
 /* 文字符号图标（⚭ ♛ 等）在像素皮肤下突兀，隐藏改由图承载 */
 .home-screen .guild-nav-item .guild-icon-text {
   font-size: 0; color: transparent; line-height: 0;
@@ -442,3 +438,148 @@
    所以给模式区抬到 z-index:6，让「更多玩法」在丝带之上可见。 */
 .home-screen .guild-modes { z-index: 6; }
 .home-screen .guild-more { font-size: 10px; padding: 1px 4px; }
+
+/* ==================================================================
+   未开放玩法占位排（第七十九轮，第八十轮重排）
+   ------------------------------------------------------------------
+   参考图实测：**独立一排**，位于模式区之外，left:97 top:454 宽 570 高 42。
+   之前塞在模式区内部是结构错误 —— 参考图里它横跨整个左侧区域，
+   与模式卡容器无关。
+
+   四格：更多玩法（真入口，可点） + 轮抽/双人协作/自定义规则（纯展示）。
+   后三格一律不绑事件：数据层 available:false，引擎没有实现规则，
+   绑事件就是假功能。视觉上暗底 + 锁图标 + 灰字「敬请期待」。
+   ================================================================== */
+.home-screen .guild-upcoming {
+  position: absolute;
+  left: 97px; top: 452px;
+  width: 570px; height: 44px;
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  z-index: 6;
+}
+
+/* 第一格「更多玩法」：红底金框，**真入口** */
+.home-screen .guild-upcoming-more {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 13px;
+  border: 2px solid #e8b95c;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #a8322a, #7a1f18);
+  box-shadow: 0 0 0 1px #6b1a14, 0 3px 0 #5c120d, inset 0 1px 0 rgba(255, 220, 190, .34);
+  font-size: 11px; font-weight: 800; color: #ffe9b0;
+  letter-spacing: .5px;
+  text-shadow: 0 1px 0 rgba(46, 10, 7, .8);
+  flex-shrink: 0;
+}
+/* 手柄图标：CSS 绘制，不占素材体积 */
+.home-screen .guild-upcoming-more-icon {
+  position: relative;
+  width: 15px; height: 10px;
+  border-radius: 3px 3px 4px 4px;
+  background: #ffe9b0;
+  box-shadow: inset 0 -2px 0 rgba(109, 18, 13, .35);
+}
+.home-screen .guild-upcoming-more-icon::before,
+.home-screen .guild-upcoming-more-icon::after {
+  content: ''; position: absolute; top: 3px;
+  width: 3px; height: 3px; background: #a8322a;
+}
+.home-screen .guild-upcoming-more-icon::before { left: 3px; }
+.home-screen .guild-upcoming-more-icon::after { right: 3px; }
+
+/* 占位格：暗底 + 锁 + 灰字，明确不可用 */
+.home-screen .guild-upcoming-item {
+  flex: 1 1 0; min-width: 0;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 9px;
+  border: 2px solid rgba(232, 185, 92, .38);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(48, 28, 22, .88), rgba(32, 18, 14, .92));
+  box-shadow: 0 2px 0 rgba(26, 12, 9, .7), inset 0 1px 0 rgba(255, 230, 180, .08);
+  /* 明确告知不可交互：允许点击穿透，绝不吞事件假装有反应 */
+  pointer-events: none;
+}
+/* 锁图标：竖梁 + 锁体，纯 CSS */
+.home-screen .guild-upcoming-lock {
+  position: relative;
+  width: 12px; height: 14px; flex-shrink: 0;
+  border-radius: 1px;
+  background: rgba(200, 148, 64, .82);
+}
+.home-screen .guild-upcoming-lock::before {
+  content: ''; position: absolute;
+  left: 2px; top: -5px; width: 8px; height: 7px;
+  border: 2px solid rgba(200, 148, 64, .82);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  box-sizing: border-box;
+}
+.home-screen .guild-upcoming-lock::after {
+  content: ''; position: absolute;
+  left: 4px; top: 5px; width: 4px; height: 5px;
+  background: rgba(32, 18, 14, .9);
+  border-radius: 1px;
+}
+.home-screen .guild-upcoming-copy {
+  display: flex; flex-direction: column; gap: 1px;
+  min-width: 0;
+}
+.home-screen .guild-upcoming-name {
+  font-size: 11px; font-weight: 700; color: #cbb49c;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: .5px;
+}
+/* 「敬请期待」必须比主文字更暗更小，一眼看出未完成 */
+.home-screen .guild-upcoming-sub {
+  font-size: 9px; color: #8a7362; letter-spacing: .5px;
+}
+
+/* ---------------- 右侧面板：按实测坐标 ----------------
+   参考图 left:645 top:91 428x343。原实现是 right:16 + 宽 364，
+   位置偏右且偏窄，导致中间留白过多、面板显得孤立。 */
+.home-screen .guild-panel {
+  left: 645px; right: auto; top: 91px;
+  width: 428px; height: 343px;
+  padding: 14px 18px;
+}
+/* ---------------- 底栏：按实测坐标 ----------------
+   参考图 top:547 高 52、宽 1066。原实现 bottom:12 高 60，偏高偏厚。 */
+.home-screen .guild-nav {
+  left: 7px; right: 7px;
+  top: 500px; bottom: auto;
+  height: 52px;
+  padding: 3px 6px;
+}
+.home-screen .guild-nav-item { height: 42px; }
+.home-screen .guild-nav .guild-icon { width: 19px; height: 19px; }
+.home-screen .guild-nav-item text { font-size: 10px; }
+
+/* 标题层级必须高于模式区与占位排：模式区 z-index:6 会把
+   红丝带副标盖住（截图里「宝石商人」被吃掉一半）。 */
+.home-screen .guild-wordmark { z-index: 20; }
+.home-screen .guild-brand-subtitle { z-index: 20; }
+.home-screen .guild-online { z-index: 20; }
+/* 模式区左移会让标题更居中，同时避免与副标重叠 */
+.home-screen .guild-modes { top: 96px; }
+
+/* ---------------- 底栏图标：显式 class 映射 ----------------
+   两个坑：
+   1) 之前按参考图的 8 格顺序硬套 nth-child，但项目底栏只有 5 项且顺序不同，
+      结果「好友」被套上了主页图标；
+   2) **WXSS 不支持 :nth-child 伪类**（小程序渲染层限制），
+      所以那批规则在真机上完全不会生效，图标仍是 art.wxss 里的旧 CSS 图形。
+      改用语义化 class（nav-friends / nav-ranking / ...）直接命中。 */
+.home-screen .nav-friends .guild-icon { background-image: url("../../assets/lobby2/ui/nav_friends.png"); }
+.home-screen .nav-ranking .guild-icon { background-image: url("../../assets/lobby2/ui/nav_ranking.png"); }
+.home-screen .nav-records .guild-icon { background-image: url("../../assets/lobby2/ui/nav_cards.png"); }
+.home-screen .nav-rules .guild-icon { background-image: url("../../assets/lobby2/ui/nav_bag.png"); }
+.home-screen .nav-settings .guild-icon { background-image: url("../../assets/lobby2/ui/nav_achievement.png"); }
+/* 图标必须去暗化：art.wxss 的 .guild-icon 带 opacity 与滤镜，会让像素图标发灰 */
+.home-screen .guild-nav .guild-icon {
+  width: 19px; height: 19px;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+  image-rendering: pixelated;
+  opacity: 1; filter: none;
+}

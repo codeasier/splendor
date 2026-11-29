@@ -1024,6 +1024,21 @@ function lobbyVM(ui, profile) {
   });
   const activeModeVM = modes.filter(function (m) { return m.active; })[0] || modes[0];
   const featuredModes = modes.filter(function (m) { return m.available; }).slice(0, 2);
+  /**
+   * 未开放玩法：数据层的 available:false 模式（轮抽 / 双人协作）。
+   * ------------------------------------------------------------------
+   * 这些模式在 utils/user.js 的 MODES 里就已标注 available:false，
+   * 引擎侧没有实现任何规则。这里只把它们原样取出来做「敬请期待」展示，
+   * 不构造假入口、不绑定点击事件 —— 界面上必须明确是不可用的，
+   * 否则用户点了没反应比没有这个入口更糟。
+   *
+   * 为什么不写死在 WXML：将来某个模式真的做出来了，只要把
+   * MODES 里的 available 改成 true，它就会自动从占位排消失、
+   * 出现在可选卡里，不需要再改模板。
+   */
+  const upcomingModes = modes.filter(function (m) { return !m.available; }).map(function (m) {
+    return { key: m.key, name: m.name, desc: m.desc };
+  });
   const timer = turnLimitVM(ui.turnLimit, false);
   const recent = U.recordList(4).map(function (r) {
     return {
@@ -1059,6 +1074,8 @@ function lobbyVM(ui, profile) {
     activeModeName: activeModeVM.name,
     activeModeGem: activeModeVM.gemClass,
     hasMoreModes: modes.length > featuredModes.length,
+    upcomingModes: upcomingModes,
+    hasUpcoming: upcomingModes.length > 0,
     modeHint: U.modeByKey(activeMode).desc,
     soloCount: solo,
     roomCount: room,

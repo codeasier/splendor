@@ -106,7 +106,11 @@ async function run() {
 
   check('模式：只开放标准模式，未知 key 回落标准', function () {
     const modes = U.listModes('standard');
-    assert.equal(modes.length, 4, '四个模式位：标准 / 娱乐 / 轮抽 / 双人协作');
+    // 模式清单随运营增删（第八十轮加了「自定义规则」占位），
+    // 断言改为「可玩 2 个 + 其余均标记 available:false」这一实质约束。
+    assert.equal(modes.filter(function (m) { return m.available; }).length, 2, '可玩模式应恰好 2 个（标准 / 娱乐）');
+    assert(modes.every(function (m) { return m.available === true || m.available === false; }), '每个模式都必须显式声明 available');
+    assert(modes.length >= 4, '至少保留 2 个未开放占位（轮抽 / 双人协作）');
     assert.equal(modes[0].key, 'standard');
     assert.equal(modes[0].available, true);
     assert.equal(modes[0].active, true);

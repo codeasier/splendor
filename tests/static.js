@@ -688,6 +688,81 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('联机建房默认值 · 计时 30s / 观战开启 / 显式值不被覆盖 / 开关可见');
 })();
 
+// 7.17 未开放玩法占位排：必须展示，且**绝不能**绑定点击事件。
+//      背景：参考图有「轮抽模式 / 双人协作」这类未开放入口。项目在
+//      utils/user.js 的 MODES 里已标记 available:false，引擎没有实现规则。
+//      展示它们是诚实的；给它们绑 bindtap 就是假功能——点了没反应
+//      比不放这个入口更糟。
+//
+//      注意区分两种格子：
+//        .guild-upcoming-more  「更多玩法」= 真实入口，**必须**绑定
+//        .guild-upcoming-item  未开放玩法 = 纯展示，**禁止**绑定
+(function () {
+  const pageWxml = read('pages/index/index.wxml');
+  const pageJs = read('pages/index/index.js');
+  const userJs = read('utils/user.js');
+  const fails = [];
+  function bad(m) { fails.push(m); }
+
+  // 数据源必须来自 available:false，而不是硬编码在模板里
+  if (pageJs.indexOf('upcomingModes') < 0) {
+    bad('页面未提供 upcomingModes（未开放玩法应从 MODES 的 available:false 派生）');
+  }
+  if (!/modes\.filter\(function \(m\) \{ return !m\.available; \}\)/.test(pageJs)) {
+    bad('upcomingModes 必须从 available:false 筛选，不能写死清单');
+  }
+  if (userJs.indexOf('available: false') < 0) {
+    bad('utils/user.js 里应保留 available:false 的未开放模式定义');
+  }
+
+  // 从 WXML 里按 class 精确切出某个容器块（做 view 配对）
+  function grab(cls) {
+    const at = pageWxml.indexOf('class="' + cls + '"');
+    if (at < 0) return '';
+    const open = pageWxml.lastIndexOf('<view', at);
+    let depth = 0, k = open;
+    while (k < pageWxml.length) {
+      if (pageWxml.startsWith('<view', k)) { depth++; k += 5; continue; }
+      if (pageWxml.startsWith('</view>', k)) {
+        depth--; k += 7;
+        if (depth === 0) return pageWxml.slice(open, k);
+        continue;
+      }
+      k++;
+    }
+    return '';
+  }
+
+  // 占位排整体必须存在
+  const total = grab('guild-upcoming');
+  if (!total) bad('WXML 缺少 guild-upcoming 占位排');
+
+  // 「更多玩法」是真入口，必须可点
+  const more = grab('guild-upcoming-more');
+  if (!more) {
+    bad('缺少「更多玩法」入口');
+  } else if (more.indexOf('bindtap="onOpenMoreModes"') < 0) {
+    bad('「更多玩法」应绑定 onOpenMoreModes（它是真实入口，不接事件就成了死按钮）');
+  }
+
+  // 未开放玩法格：禁止任何事件绑定
+  const item = grab('guild-upcoming-item');
+  if (!item) {
+    bad('缺少未开放玩法格');
+  } else {
+    const taps = item.match(/(bind|catch)(tap|longpress|touchstart|touchend)\s*=/g);
+    if (taps) {
+      bad('未开放玩法格出现事件绑定 ' + taps.join(',') + ' —— 那属于假功能');
+    }
+    if (item.indexOf('敬请期待') < 0) {
+      bad('未开放玩法格必须标注「敬请期待」');
+    }
+  }
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('未开放玩法占位排 · 更多玩法可点 / 未开放格零事件 / 标注敬请期待');
+})();
+
 let qm;
 while ((qm = reqRe.exec(pageJs)) !== null) {
   const target = path.join(ROOT, 'pages/index', qm[1]);
