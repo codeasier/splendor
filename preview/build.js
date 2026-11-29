@@ -289,15 +289,16 @@ const moduleFiles = [
   ['user', 'utils/user.js'],
   ['friend', 'utils/friend.js'],
   ['chat', 'utils/chat.js'],
+  // honor 零依赖纯数据映射，但 leaderboard 现在依赖它（天梯榜头像框），
+  // __def 是立即执行，必须排在 leaderboard 前面，否则 module not found。
+  ['honor', 'utils/honor.js'],
   ['leaderboard', 'utils/leaderboard.js'],
   // 零依赖纯数据层，放最后即可；__def 是立即执行，若它 require 了别的模块，
   // 那些模块必须排在它前面（nickname 当初就是因为排末尾才报 module not found）
   ['reset-vote', 'utils/reset-vote.js'],
   // 音效引擎零依赖；H5 预览里 wx 是空壳、没有 createWebAudioContext，
   // sound.js 会自动静默降级，不留任何报错
-  ['sound', 'utils/sound.js'],
-  // 荣誉名册零依赖，纯数据映射
-  ['honor', 'utils/honor.js']
+  ['sound', 'utils/sound.js']
 ];
 
 const moduleDefs = moduleFiles.map(([name, file]) => (

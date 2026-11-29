@@ -30,6 +30,7 @@
 
 const R = require('./room.js');
 const Nick = require('./nickname.js');
+const Honor = require('./honor.js');
 
 const LEADERBOARD_TABLE = 'splendor_leaderboard';
 const MIN_GAMES = 3;       // 少于 3 局标「观察期」，不隐藏（榜单要能看到新玩家）
@@ -486,6 +487,15 @@ function rowsVM(entries, myUid, opts) {
     const prefix = mine.section === 'trial' ? '观察期第 ' : '第 ';
     const suffix = mine.section === 'trial' ? ' 名（满 ' + MIN_GAMES + ' 局后转入正式榜）' : ' 名';
     myRankText = prefix + mine.rank + suffix + ' · 综合 ' + mine.ratingText + ' 分';
+  }
+  // 荣誉头像框：在所有行装配完成的最后统一注入，而不是散在 formatRow 里。
+  // 理由：观察期行、正式榜行、冠军行走的是同一个 formatRow，但冠军另有专属
+  // 金冠结构（lb-avatar-crown），两套 DOM 都需要这个 class 才能同时生效；
+  // 在这里一次遍历比在三条分支各写一遍更不容易漏。
+  // 未命中返回空串，拼进 class 无副作用，未登记玩家不受影响。
+  for (let i = 0; i < ranked.list.length; i++) {
+    const row = ranked.list[i];
+    row.frameClass = Honor.frameClass(Honor.resolveFrame(row.uid, row.name));
   }
   return {
     rows: ranked.list,

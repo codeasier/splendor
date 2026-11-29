@@ -582,10 +582,20 @@ ok('重开投票 · 弹层渲染 / catchtap 绑定 / 预览模块已注册');
   uidKeys.forEach(function (k) {
     if (!/^wx:/.test(k)) fail('HONORS_BY_UID 的键必须是 wx: uid，当前: ' + k);
   });
-  // 至少覆盖 5 个头像渲染点（牌桌席位 / 我方 / 大厅 / 房间 / 结算排名）
+  // 渲染点覆盖 6 类位置（牌桌席位 / 我方 / 大厅 / 房间 / 结算排名 / 天梯榜）。
+  // 注意：天梯榜一条就有 3 个 wx:if 分支（冠军 / 有头像 / 预设），所以
+  // WXML 里的 frameClass 出现次数是 8 而不是 6，这里按 ≥6 兜底。
   const wxmlHits = (wxml.match(/frameClass/g) || []).length;
-  if (wxmlHits < 5) {
-    fail('头像框只在 ' + wxmlHits + ' 处渲染，应覆盖牌桌席位/我方/大厅/房间/结算排名五处');
+  if (wxmlHits < 6) {
+    fail('头像框只在 ' + wxmlHits + ' 处渲染，应覆盖牌桌席位/我方/大厅/房间/结算排名/天梯榜');
+  }
+  // 天梯榜行由 leaderboard.js 的 rowsVM 装配，绕过它就不会有 frameClass
+  const lbSrc = read('utils/leaderboard.js');
+  if (lbSrc.indexOf("require('./honor.js')") < 0) {
+    fail('leaderboard.js 未引入 honor.js（天梯榜头像框不会显示）');
+  }
+  if (lbSrc.indexOf('row.frameClass') < 0) {
+    fail('leaderboard.js 未给榜单行注入 frameClass');
   }
   // 样式类必须存在，否则框画不出来
   ['avatar-frame-gold', 'avatar-frame-jade', 'avatar-frame-violet', 'avatar-frame-clown'].forEach(function (c) {

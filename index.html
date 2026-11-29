@@ -3381,6 +3381,11 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   background-size: 100% 100%; background-repeat: no-repeat;
   border: none; border-radius: 0; pointer-events: none;
 }
+/* 这两处容器自带 overflow:hidden（用来把方形头像裁成圆/圆角），
+   会把溢出的相框整个裁掉 —— 框画得出来但看不见。
+   小丑框出现时放行 overflow；头像本身仍有 border-radius 收边，不会露直角。 */
+.lb-avatar.avatar-frame-clown,
+.rank-avatar.avatar-frame-clown { overflow: visible; }
 .guild-count-pick {
   flex: 1; min-width: 0; height: 44px; padding: 3px; box-sizing: border-box;
   display: flex; align-items: stretch; gap: 3px;
@@ -8538,6 +8543,115 @@ module.exports = {
 };
 
 });
+__def("honor", function (module, exports, require) {
+/**
+ * 荣誉名册 —— 给特定玩家挂头像框。
+ *
+ * 设计要点（第七十三轮）：
+ *   1. **优先按 uid 匹配**。uid 稳定且唯一，改昵称、改头像都不影响；
+ *      按昵称匹配会被「改个名就规避」和「两人重名」两个问题同时击穿。
+ *   2. **纯本地配置，不读云端**。头像框是运营层面的荣誉，不需要同步请求，
+ *      也不该让玩家通过改自己的云端资料伪造。
+ *   3. **未命中静默降级**。名册里没有的人返回 null，调用方按普通样式渲染，
+ *      绝不能因为名册缺项让页面报错。
+ *
+ * 两种名册（按优先级从高到低）：
+ *   HONORS_BY_UID      —— 正式做法。uid 形如 `wx:AbCdEf123`，改昵称照样生效
+ *   HONORS_BY_NICKNAME —— 临时兜底。只给「还没拿到 uid」的情况用，
+ *                          **一旦玩家改昵称就会失效**，所以有条件就该迁到上表
+ *
+ * 注意 uid 只在当前小程序内有效，不是微信号，也无法反查真实身份。
+ */
+
+/**
+ * 头像框样式定义。新增框只需在这里加一项 + 在 index.wxss 里补对应 class。
+ * tone 决定视觉语言：
+ *   gold    —— 运营荣誉（初代、冠军）
+ *   jade    —— 成就（长期玩家、收藏家）
+ *   violet  —— 特殊身份（内测、共创）
+ *   clown   —— 专属定制框（位图渲染，中心挖空 PNG 叠加，见 .avatar-frame-clown）
+ */
+const FRAMES = {
+  /* 初代：项目最早的参与者，暗金细边，低调但认得出 */
+  founder: { tone: 'gold', label: '初代' },
+  /* 冠军：赛季第一，亮金 + 光晕 */
+  champion: { tone: 'gold', label: '冠军' },
+  /* 元老：陪伴很久，青玉色 */
+  veteran: { tone: 'jade', label: '元老' },
+  /* 共创：参与设计/反馈，紫罗兰 */
+  creator: { tone: 'violet', label: '共创' },
+  /* 初代专属定制框：小丑条纹相框（位图，中心挖空） */
+  jester: { tone: 'clown', label: '初代' }
+};
+
+/**
+ * 正式名册：uid → 头像框 id。
+ * uid 取自 splendor_players.uid，形如 `wx:AbCdEf123`。
+ * 加人时从这里加 —— 玩家改昵称、改头像都不影响。
+ */
+const HONORS_BY_UID = {
+  /* 宝石之王初代目：专属小丑相框。按 uid 绑定，
+     改昵称 / 改头像 / 换设备都不影响。 */
+  'wx:on29V439CtPAzuw1Nh0awCmTnVUk': 'jester'
+};
+
+/**
+ * 兜底名册：昵称 → 头像框 id。
+ *
+ * ⚠️ 明确限制：**玩家改昵称后就匹配不到了**，与「改昵称也生效」的要求相悖。
+ * 正式发框一律走 HONORS_BY_UID；此表只在「确实拿不到 uid」的临时场景下用。
+ * 目前为空 —— 唯一需要配的人已迁入 uid 表。
+ */
+const HONORS_BY_NICKNAME = {};
+
+/**
+ * 解析头像框。
+ *
+ * 查找顺序：uid 命中优先 → 再退回昵称。
+ * 一旦玩家有 uid 且已在正式名册里登记，改昵称不会影响结果。
+ *
+ * @param {string} uid      玩家 uid（可能为空，未登录时是设备随机串）
+ * @param {string} nickname 当前昵称（仅作兜底）
+ * @returns {string|null}  头像框 id，未命中返回 null
+ */
+function resolveFrame(uid, nickname) {
+  const id = String(uid || '').trim();
+  if (id && Object.prototype.hasOwnProperty.call(HONORS_BY_UID, id)) {
+    return HONORS_BY_UID[id] || null;
+  }
+  const name = String(nickname || '').trim();
+  if (name && Object.prototype.hasOwnProperty.call(HONORS_BY_NICKNAME, name)) {
+    return HONORS_BY_NICKNAME[name] || null;
+  }
+  return null;
+}
+
+/**
+ * 取头像框的样式类名。未命中返回空串 —— 直接拼进 class 不会产生副作用。
+ * @returns {string} 形如 'avatar-frame avatar-frame-gold'
+ */
+function frameClass(frameId) {
+  const def = FRAMES[frameId];
+  if (!def) return '';
+  return 'avatar-frame avatar-frame-' + def.tone;
+}
+
+/** 头像框的中文标签，用于详情弹层显示「初代」这类说明 */
+function frameLabel(frameId) {
+  const def = FRAMES[frameId];
+  return def ? def.label : '';
+}
+
+module.exports = {
+  FRAMES: FRAMES,
+  HONORS_BY_UID: HONORS_BY_UID,
+  HONORS_BY_NICKNAME: HONORS_BY_NICKNAME,
+  resolveFrame: resolveFrame,
+  frameClass: frameClass,
+  frameLabel: frameLabel
+};
+
+});
 __def("leaderboard", function (module, exports, require) {
 /**
  * 天梯榜 —— 把战绩汇总成六项指标，做综合评分后排名。
@@ -8569,6 +8683,7 @@ __def("leaderboard", function (module, exports, require) {
 
 const R = require('./room.js');
 const Nick = require('./nickname.js');
+const Honor = require('./honor.js');
 
 const LEADERBOARD_TABLE = 'splendor_leaderboard';
 const MIN_GAMES = 3;       // 少于 3 局标「观察期」，不隐藏（榜单要能看到新玩家）
@@ -9025,6 +9140,15 @@ function rowsVM(entries, myUid, opts) {
     const prefix = mine.section === 'trial' ? '观察期第 ' : '第 ';
     const suffix = mine.section === 'trial' ? ' 名（满 ' + MIN_GAMES + ' 局后转入正式榜）' : ' 名';
     myRankText = prefix + mine.rank + suffix + ' · 综合 ' + mine.ratingText + ' 分';
+  }
+  // 荣誉头像框：在所有行装配完成的最后统一注入，而不是散在 formatRow 里。
+  // 理由：观察期行、正式榜行、冠军行走的是同一个 formatRow，但冠军另有专属
+  // 金冠结构（lb-avatar-crown），两套 DOM 都需要这个 class 才能同时生效；
+  // 在这里一次遍历比在三条分支各写一遍更不容易漏。
+  // 未命中返回空串，拼进 class 无副作用，未登记玩家不受影响。
+  for (let i = 0; i < ranked.list.length; i++) {
+    const row = ranked.list[i];
+    row.frameClass = Honor.frameClass(Honor.resolveFrame(row.uid, row.name));
   }
   return {
     rows: ranked.list,
@@ -9610,118 +9734,9 @@ module.exports = {
 };
 
 });
-__def("honor", function (module, exports, require) {
-/**
- * 荣誉名册 —— 给特定玩家挂头像框。
- *
- * 设计要点（第七十三轮）：
- *   1. **优先按 uid 匹配**。uid 稳定且唯一，改昵称、改头像都不影响；
- *      按昵称匹配会被「改个名就规避」和「两人重名」两个问题同时击穿。
- *   2. **纯本地配置，不读云端**。头像框是运营层面的荣誉，不需要同步请求，
- *      也不该让玩家通过改自己的云端资料伪造。
- *   3. **未命中静默降级**。名册里没有的人返回 null，调用方按普通样式渲染，
- *      绝不能因为名册缺项让页面报错。
- *
- * 两种名册（按优先级从高到低）：
- *   HONORS_BY_UID      —— 正式做法。uid 形如 `wx:AbCdEf123`，改昵称照样生效
- *   HONORS_BY_NICKNAME —— 临时兜底。只给「还没拿到 uid」的情况用，
- *                          **一旦玩家改昵称就会失效**，所以有条件就该迁到上表
- *
- * 注意 uid 只在当前小程序内有效，不是微信号，也无法反查真实身份。
- */
-
-/**
- * 头像框样式定义。新增框只需在这里加一项 + 在 index.wxss 里补对应 class。
- * tone 决定视觉语言：
- *   gold    —— 运营荣誉（初代、冠军）
- *   jade    —— 成就（长期玩家、收藏家）
- *   violet  —— 特殊身份（内测、共创）
- *   clown   —— 专属定制框（位图渲染，中心挖空 PNG 叠加，见 .avatar-frame-clown）
- */
-const FRAMES = {
-  /* 初代：项目最早的参与者，暗金细边，低调但认得出 */
-  founder: { tone: 'gold', label: '初代' },
-  /* 冠军：赛季第一，亮金 + 光晕 */
-  champion: { tone: 'gold', label: '冠军' },
-  /* 元老：陪伴很久，青玉色 */
-  veteran: { tone: 'jade', label: '元老' },
-  /* 共创：参与设计/反馈，紫罗兰 */
-  creator: { tone: 'violet', label: '共创' },
-  /* 初代专属定制框：小丑条纹相框（位图，中心挖空） */
-  jester: { tone: 'clown', label: '初代' }
-};
-
-/**
- * 正式名册：uid → 头像框 id。
- * uid 取自 splendor_players.uid，形如 `wx:AbCdEf123`。
- * 加人时从这里加 —— 玩家改昵称、改头像都不影响。
- */
-const HONORS_BY_UID = {
-  /* 宝石之王初代目：专属小丑相框。按 uid 绑定，
-     改昵称 / 改头像 / 换设备都不影响。 */
-  'wx:on29V439CtPAzuw1Nh0awCmTnVUk': 'jester'
-};
-
-/**
- * 兜底名册：昵称 → 头像框 id。
- *
- * ⚠️ 明确限制：**玩家改昵称后就匹配不到了**，与「改昵称也生效」的要求相悖。
- * 正式发框一律走 HONORS_BY_UID；此表只在「确实拿不到 uid」的临时场景下用。
- * 目前为空 —— 唯一需要配的人已迁入 uid 表。
- */
-const HONORS_BY_NICKNAME = {};
-
-/**
- * 解析头像框。
- *
- * 查找顺序：uid 命中优先 → 再退回昵称。
- * 一旦玩家有 uid 且已在正式名册里登记，改昵称不会影响结果。
- *
- * @param {string} uid      玩家 uid（可能为空，未登录时是设备随机串）
- * @param {string} nickname 当前昵称（仅作兜底）
- * @returns {string|null}  头像框 id，未命中返回 null
- */
-function resolveFrame(uid, nickname) {
-  const id = String(uid || '').trim();
-  if (id && Object.prototype.hasOwnProperty.call(HONORS_BY_UID, id)) {
-    return HONORS_BY_UID[id] || null;
-  }
-  const name = String(nickname || '').trim();
-  if (name && Object.prototype.hasOwnProperty.call(HONORS_BY_NICKNAME, name)) {
-    return HONORS_BY_NICKNAME[name] || null;
-  }
-  return null;
-}
-
-/**
- * 取头像框的样式类名。未命中返回空串 —— 直接拼进 class 不会产生副作用。
- * @returns {string} 形如 'avatar-frame avatar-frame-gold'
- */
-function frameClass(frameId) {
-  const def = FRAMES[frameId];
-  if (!def) return '';
-  return 'avatar-frame avatar-frame-' + def.tone;
-}
-
-/** 头像框的中文标签，用于详情弹层显示「初代」这类说明 */
-function frameLabel(frameId) {
-  const def = FRAMES[frameId];
-  return def ? def.label : '';
-}
-
-module.exports = {
-  FRAMES: FRAMES,
-  HONORS_BY_UID: HONORS_BY_UID,
-  HONORS_BY_NICKNAME: HONORS_BY_NICKNAME,
-  resolveFrame: resolveFrame,
-  frameClass: frameClass,
-  frameLabel: frameLabel
-};
-
-});
 
 
-var EXPR_TEXTS = ["themeId","stageRotate","stageScale","themeFallback","toast","screen === 'game'","spectating","rivalStripWidth","rivals","item.isCurrent ? 'is-current' : ''","item.isBot ? 'is-bot' : ''","item.empty ? 'is-empty' : ''","item.index","item.frameClass","item.avatarUrl","item.autoPlay ? 'is-auto' : ''","item.avatarHue","item.initial","item.isBot || item.autoPlay","item.autoPlay ? 'is-auto' : 'is-bot'","item.seatNo","item.name","item.reservedCount","item.pointsReached ? 'is-reached' : ''","item.pointsText","item.rows.discRow","cell.sqClass","cell.zero ? 'is-zero' : ''","cell.wide ? 'is-wide' : ''","cell.light ? 'is-light' : ''","cell.numText","item.rows.tokenRow","cell.gemClass","cell.isGold ? 'is-gold' : ''","item.turnTag","item.isFirst","isMyTurn ? 'is-mine' : ''","statusLong ? 'is-long' : ''","statusText","turnClock.on","turnClock.urgent ? 'is-urgent' : ''","turnClock.text","turnText","netNotice","!netNotice && lastMove && !lastMove.sys","lastMove.text","!netNotice && (!lastMove || lastMove.sys)","logText","turnClock.pct","turnFlash","turnFlash.tone","turnFlash.seatLabel","turnFlash.title","turnFlash.sub","nobleChoice && nobleChoice.mine","nobleChoice.seatLabel","nobleChoice.options.length","nobleChoice.options","item.id","item.photoClass","item.artClass","item.points","item.title","item.reqs","req.gemClass","req.num","nobleChoice && nobleChoice.waiting","nobleChoice.name","reservedCards.length","reservedCards","item.buyClass","item.tiltStyle","item.gemClass","item.costDense ? 'is-dense' : ''","item.costs","cost.gemClass","cost.ink","cost.display","emptyReservedSlots","decks","item.lv","item.style","item.label","item.count","rows","row.rowClass","row.label","row.cards","card.selected ? 'is-selected' : ''","row.lv","ci","!card.empty","card.buyClass","card.tiltStyle","card.photoClass","card.artClass","card.name","card.pointsText","card.gemClass","card.costDense ? 'is-dense' : ''","card.costs","bankPiles","item.slotClass","item.isGold ? 'is-gold' : ''","item.selected ? 'is-selected' : ''","item.disabled ? 'is-disabled' : ''","item.illegal ? 'is-illegal' : ''","item.key","item.stack","item.coinClass","req.style","item.topStyle","item.showMinus","item.pickedMany","item.picked","noblesCompact ? 'is-compact' : ''","nobles","nobles.length === 0","isMyTurn ? 'is-my-turn' : ''","meAutoPlay ? 'is-auto' : ''","me.frameClass","me.avatarUrl","me.avatarHue","me.initial","meAutoPlay","meSeatLabel","me.nameText","canAutoPlay","meAutoPlay ? 'is-on' : ''","meAutoPlay ? '收回' : '托管'","me.pointsReached ? 'is-reached' : ''","me.pointsText","floatScoreDeltas","item.positive ? 'is-plus' : 'is-minus'","item.text","me.reservedText","me.cardCount","me.nobleCount","me.totalTokens > 10 ? 'is-over' : ''","me.tokenText","floatTokenDeltas","me.res.discount","item.sqClass","item.zero ? 'is-zero' : ''","item.wide ? 'is-wide' : ''","item.light ? 'is-light' : ''","item.numText","me.res.tokens","needDiscard ? 'can-discard' : ''","(needDiscard && item.pickedCount > 0) ? 'is-picked' : ''","item.gainShow","item.gainText","item.payShow","item.payText","needDiscard && item.pickedCount > 0","item.pickedCount","isMyTurn ? '' : 'is-idle'","pick.kind","pick.dots && pick.dots.length","pick.dots","pick.delta > 0","pick.delta","pick.delta < 0","pick.delta === 0 && pick.mode === 'take'","pick.title","pick.fromText","pick.toText","canConfirm ? '' : 'btn-off'","isMyTurn ? (meAutoPlay ? '托管自动出牌中' : pick.label) : '等待其他玩家'","(selectionCount > 0 || discardPlanCount > 0 || detail) ? '' : 'btn-off'","canPass","isMyTurn ? (pick.reason || pick.goldLine || pickHint) : pickHint","showcaseList","item.motionStyle","item.badgeText","item.subtitle","item.kind === 'card'","item.blindBack","item.deckArtClass","item.deckLabel","item.card.photoClass","item.card.artClass","item.card.name","item.card.pointsText","item.card.gemClass","item.card.costs","item.gotGold","item.kind === 'noble'","item.nobleVM.photoClass","item.nobleVM.artClass","item.nobleVM.points","item.nobleVM.title","item.nobleVM.reqs","item.kind === 'take'","item.coins","cost.itemStyle","cost.coinClass","cost.label","chatPanelTop","chat.open","chat.isText ? 'is-active' : ''","chat.isEmoji ? 'is-active' : ''","chat.isText","chat.texts","chat.isEmoji && chat.isPick","chat.emojis","item.icon","chat.isEmoji && chat.isTarget","chat.pending.icon","chat.pending.label","chat.targets","item.isSelf ? 'is-self' : ''","item.seat","item.seatSub","!chat.open","chat.bubbles","item.mine ? 'is-mine' : ''","item.isEmoji ? 'is-emoji' : ''","item.seatLabel","item.targetLabel","chat.projectiles","item.isThrow ? 'is-throw' : 'is-gift'","item.isThrow","item.targetStyle","item.isGift","item.fromLabel","item.toLabel","chat.flyList","menuDirClass","menuOpen ? 'is-open' : ''","menuX","menuY","menuOpen ? 'is-active' : ''","menuOpen ? '✕' : '☰'","menuToggleLabel","chat.open ? 'is-active' : ''","menuOpen","roomMode","isEntertainment","buffPick.open","buffPick.list","buffPick.chosen === item.id ? 'is-active' : ''","item.desc","buffPick.chosen === item.id","skill.open","skill.pending ? '选择技能目标' : '主动技能'","!skill.pending","skill.list","item.usable ? '' : 'is-locked'","item.left","skill.pending","skill.targets","item.selectable ? '' : 'is-disabled'","item.isSelf ? '（你）' : ''","item.selectable ? '' : ' · 不可选'","skill.result","skill.result.title","skill.result.text","screen === 'home'","home.onlineReady ? 'is-ready' : 'is-pending'","home.onlineText","home.frameClass","home.avatarUrl","home.avatarHue","home.initial","home.nickname","home.rankTitle","home.hasMoreModes","home.featuredModes","item.active ? 'is-active' : ''","item.active","item.tagline","topRightTop > 74 ? topRightTop : 74","home.activeModeGem","home.activeModeName","home.modeHint","home.soloCounts","item.n","home.notice && !home.dialog","home.notice","friendsPanel.onlineCount > 0","friendsPanel.onlineCount","home.dialog","home.dialog === 'create' ? 'is-create' : ''","home.dialog === 'solo' ? '人机对战设置' : (home.dialog === 'quick' ? '选择对局人数' : (home.dialog === 'create' ? '创建房间' : '加入房间'))","home.modes","item.available ? '' : 'is-locked'","item.tag","home.dialog === 'create'","home.themes","item.description","home.dialog === 'quick'","item.n === 2 ? '1 名对手' : (item.n === 3 ? '2 名对手' : '3 名对手')","home.dialog === 'solo'","home.roomCounts","home.turnLimits","item.value","home.allowSpectate ? 'is-on' : 'is-off'","home.allowSpectate ? '👁' : '🚫'","home.allowSpectate ? '开启' : '关闭'","home.dialog === 'join'","home.joinCode","home.sfxOn ? 'is-on' : 'is-off'","home.sfxOn ? '🔊' : '🔇'","home.bgmOn ? 'is-on' : 'is-off'","home.bgmOn ? '🎵' : '🎵'","home.dialog !== 'solo' && home.dialog !== 'quick' && home.cloudHint","home.cloudHint","screen === 'room'","topRightTop > 14 ? topRightTop : 14","roomScreen.code","roomScreen.backend","roomScreen.statusText","roomScreen.themeName","roomScreen.turnLimitText","roomScreen.backendHint","roomScreen.seats","item.ready ? 'is-ready' : ''","item.tappable ? 'is-tappable' : ''","item.empty ? '+' : item.initial","item.isBot","item.ready ? 'is-ok' : (item.empty ? 'is-wait' : 'is-pending')","item.stateText","item.canToggleBot","item.seatAction","item.canKick","roomScreen.canStart ? 'is-ok' : ''","roomScreen.tip","roomScreen.isHost","roomScreen.counts","roomScreen.turnLimits","roomScreen.notice","roomScreen.creating","roomScreen.createFailed","roomScreen.isHost ? '你是房主 · 全员准备后即可开始' : '准备好后等房主开始'","roomScreen.canStart ? '' : 'btn-off'","roomScreen.startLabel","roomScreen.myReady ? 'btn-off' : ''","detail","detail.card.name","detail.card.level","detail.card.pointsLabel","detail.card.gemLabel","detail.card.buyClass","detail.card.photoClass","detail.card.artClass","detail.card.pointsText","detail.card.gemClass","detail.card.costs","detail.costLines","item.missing ? 'is-missing' : ''","item.raw","item.discount","item.need","detail.canBuy ? 'ok' : 'no'","detail.summary","detail.actionNote","detail.canBuy && detail.canAct","detail.buyLabel","!detail.canBuy && detail.canReserve && detail.canAct","nobleDetail","nobleDetail.title","nobleDetail.points","nobleDetail.photoClass","nobleDetail.artClass","nobleDetail.reqs","req.met ? '' : 'is-missing'","req.label","req.have","req.met ? '（已满足）' : '（还差 ' + req.missing + '）'","nobleDetail.ready ? 'ok' : 'no'","nobleDetail.summary","showReserved","reservedCards.length === 0","showRecords && records","records.rankTitle","records.stats.total","records.stats.wins","records.stats.winRate","records.stats.best","records.stats.avgScore","records.stats.streak","records.items","item.resultClass","item.resultText","item.modeText","item.rankText","item.dateText","item.scoreText","item.turnsText ? ' · ' + item.turnsText : ''","records.empty","records.notice","!records.empty","showRules","playerCount","endNotice","endNotice.leaderSeat","endNotice.leaderName","endNotice.leftText","resetVote && !gameOver","resetVote.title","resetVote.sub","resetVote.rows","item.cls","resetVote.note","resetVote.canAgree","resetVote.canReject","resetVote.canRestart","resetVote.canClose","gameOver","resultTitle","resultDetail","resultBoard","resultBoard.rows","item.isWinner ? 'is-winner' : ''","item.isMe ? 'is-me' : ''","item.rank === 1 ? 'is-first' : ''","item.rank","item.isMe","item.autoPlay","item.cardCount","item.cardPoints","item.nobleCount","item.noblePoints","item.totalTokens","item.disc","item.tok","showLobby","item.ready ? 'is-ok' : ''","playerDetail","playerDetail.title","playerDetail.subtitle","playerDetail.avatarUrl","playerDetail.avatarHue","playerDetail.initial","playerDetail.isBot || playerDetail.autoPlay","playerDetail.autoPlay ? 'is-auto' : 'is-bot'","playerDetail.points","playerDetail.cardCount","playerDetail.reservedCount","playerDetail.totalTokens","playerDetail.scoreLines","playerDetail.columns","cell.bonusShow ? '' : 'is-zero'","cell.bonusWide ? 'is-wide' : ''","cell.bonus","cell.tokenShow ? '' : 'is-zero'","cell.tokenWide ? 'is-wide' : ''","cell.token","playerDetail.reservedCards.length","playerDetail.reservedCards","item.level","item.pointsLabel","item.gemLabel","playerDetail.emptyReserved","playerDetail.nobles.length","playerDetail.nobles","playerDetail.emptyNobles","showProfile","profileDialog.avatarUrl","profileDialog.avatarHue","profileDialog.initial","profileDialog.nickname","profileDialog.avatarName","profileDialog.playerId","profileDialog.identityLabel","profileDialog.sinceText","profileDialog.identityDetail","profileDialog.showLogin","!profileDialog.canLogin","profileDialog.loginLabel","profileDialog.loginHint","profileDialog.rankTitle","profileDialog.statsLine","canUseNativeAvatar","profileDialog.nicknames","item","profileDialog.avatars","item.hue","profileDialog.notice","screen !== 'game'","showFriends","friendsPanel.count","friendsPanel.query","friendsPanel.found","friendsPanel.found.avatarStyle","!friendsPanel.found.avatarUrl","friendsPanel.found.initial","friendsPanel.found.nickname","friendsPanel.notice","friendsPanel.list","item.online ? 'is-online' : ''","item.avatarStyle","!item.avatarUrl","item.nickname","item.statusText","item.shortId","item.canInvite","item.uid","!item.canInvite && !friendsPanel.canInvite","!item.canInvite && friendsPanel.canInvite","friendsPanel.empty","!friendsPanel.ready","friendsPanel.ready","friendsPanel.myId","invitePop","invitePop.fromName","invitePop.roomCode","invitePop.moreText","showLeaderboard && leaderboard","leaderboard.sourceLine","leaderboard.showLoginHint","leaderboard.hasMe","leaderboard.myRankText","leaderboard.provisional","leaderboard.needText","leaderboard.rows","item.isChampion ? 'is-champion' : ''","item.section === 'trial' ? 'is-trial' : ''","item.sectionHead","item.section","item.sectionSub","item.sectionHead ? 'has-section' : ''","item.isChampion","!item.isChampion && item.avatarUrl","!item.isChampion && !item.avatarUrl","item.provisional","item.ratingText","item.provisional ? 'is-provisional' : ''","item.winRateFullText","item.bestWinText","item.avgScoreText","item.avgCardsText","item.avgNoblesText","item.avgTurnText","leaderboard.empty","leaderboard.scrollable","leaderboard.formulaText"];
+var EXPR_TEXTS = ["themeId","stageRotate","stageScale","themeFallback","toast","screen === 'game'","spectating","rivalStripWidth","rivals","item.isCurrent ? 'is-current' : ''","item.isBot ? 'is-bot' : ''","item.empty ? 'is-empty' : ''","item.index","item.frameClass","item.avatarUrl","item.autoPlay ? 'is-auto' : ''","item.avatarHue","item.initial","item.isBot || item.autoPlay","item.autoPlay ? 'is-auto' : 'is-bot'","item.seatNo","item.name","item.reservedCount","item.pointsReached ? 'is-reached' : ''","item.pointsText","item.rows.discRow","cell.sqClass","cell.zero ? 'is-zero' : ''","cell.wide ? 'is-wide' : ''","cell.light ? 'is-light' : ''","cell.numText","item.rows.tokenRow","cell.gemClass","cell.isGold ? 'is-gold' : ''","item.turnTag","item.isFirst","isMyTurn ? 'is-mine' : ''","statusLong ? 'is-long' : ''","statusText","turnClock.on","turnClock.urgent ? 'is-urgent' : ''","turnClock.text","turnText","netNotice","!netNotice && lastMove && !lastMove.sys","lastMove.text","!netNotice && (!lastMove || lastMove.sys)","logText","turnClock.pct","turnFlash","turnFlash.tone","turnFlash.seatLabel","turnFlash.title","turnFlash.sub","nobleChoice && nobleChoice.mine","nobleChoice.seatLabel","nobleChoice.options.length","nobleChoice.options","item.id","item.photoClass","item.artClass","item.points","item.title","item.reqs","req.gemClass","req.num","nobleChoice && nobleChoice.waiting","nobleChoice.name","reservedCards.length","reservedCards","item.buyClass","item.tiltStyle","item.gemClass","item.costDense ? 'is-dense' : ''","item.costs","cost.gemClass","cost.ink","cost.display","emptyReservedSlots","decks","item.lv","item.style","item.label","item.count","rows","row.rowClass","row.label","row.cards","card.selected ? 'is-selected' : ''","row.lv","ci","!card.empty","card.buyClass","card.tiltStyle","card.photoClass","card.artClass","card.name","card.pointsText","card.gemClass","card.costDense ? 'is-dense' : ''","card.costs","bankPiles","item.slotClass","item.isGold ? 'is-gold' : ''","item.selected ? 'is-selected' : ''","item.disabled ? 'is-disabled' : ''","item.illegal ? 'is-illegal' : ''","item.key","item.stack","item.coinClass","req.style","item.topStyle","item.showMinus","item.pickedMany","item.picked","noblesCompact ? 'is-compact' : ''","nobles","nobles.length === 0","isMyTurn ? 'is-my-turn' : ''","meAutoPlay ? 'is-auto' : ''","me.frameClass","me.avatarUrl","me.avatarHue","me.initial","meAutoPlay","meSeatLabel","me.nameText","canAutoPlay","meAutoPlay ? 'is-on' : ''","meAutoPlay ? '收回' : '托管'","me.pointsReached ? 'is-reached' : ''","me.pointsText","floatScoreDeltas","item.positive ? 'is-plus' : 'is-minus'","item.text","me.reservedText","me.cardCount","me.nobleCount","me.totalTokens > 10 ? 'is-over' : ''","me.tokenText","floatTokenDeltas","me.res.discount","item.sqClass","item.zero ? 'is-zero' : ''","item.wide ? 'is-wide' : ''","item.light ? 'is-light' : ''","item.numText","me.res.tokens","needDiscard ? 'can-discard' : ''","(needDiscard && item.pickedCount > 0) ? 'is-picked' : ''","item.gainShow","item.gainText","item.payShow","item.payText","needDiscard && item.pickedCount > 0","item.pickedCount","isMyTurn ? '' : 'is-idle'","pick.kind","pick.dots && pick.dots.length","pick.dots","pick.delta > 0","pick.delta","pick.delta < 0","pick.delta === 0 && pick.mode === 'take'","pick.title","pick.fromText","pick.toText","canConfirm ? '' : 'btn-off'","isMyTurn ? (meAutoPlay ? '托管自动出牌中' : pick.label) : '等待其他玩家'","(selectionCount > 0 || discardPlanCount > 0 || detail) ? '' : 'btn-off'","canPass","isMyTurn ? (pick.reason || pick.goldLine || pickHint) : pickHint","showcaseList","item.motionStyle","item.badgeText","item.subtitle","item.kind === 'card'","item.blindBack","item.deckArtClass","item.deckLabel","item.card.photoClass","item.card.artClass","item.card.name","item.card.pointsText","item.card.gemClass","item.card.costs","item.gotGold","item.kind === 'noble'","item.nobleVM.photoClass","item.nobleVM.artClass","item.nobleVM.points","item.nobleVM.title","item.nobleVM.reqs","item.kind === 'take'","item.coins","cost.itemStyle","cost.coinClass","cost.label","chatPanelTop","chat.open","chat.isText ? 'is-active' : ''","chat.isEmoji ? 'is-active' : ''","chat.isText","chat.texts","chat.isEmoji && chat.isPick","chat.emojis","item.icon","chat.isEmoji && chat.isTarget","chat.pending.icon","chat.pending.label","chat.targets","item.isSelf ? 'is-self' : ''","item.seat","item.seatSub","!chat.open","chat.bubbles","item.mine ? 'is-mine' : ''","item.isEmoji ? 'is-emoji' : ''","item.seatLabel","item.targetLabel","chat.projectiles","item.isThrow ? 'is-throw' : 'is-gift'","item.isThrow","item.targetStyle","item.isGift","item.fromLabel","item.toLabel","chat.flyList","menuDirClass","menuOpen ? 'is-open' : ''","menuX","menuY","menuOpen ? 'is-active' : ''","menuOpen ? '✕' : '☰'","menuToggleLabel","chat.open ? 'is-active' : ''","menuOpen","roomMode","isEntertainment","buffPick.open","buffPick.list","buffPick.chosen === item.id ? 'is-active' : ''","item.desc","buffPick.chosen === item.id","skill.open","skill.pending ? '选择技能目标' : '主动技能'","!skill.pending","skill.list","item.usable ? '' : 'is-locked'","item.left","skill.pending","skill.targets","item.selectable ? '' : 'is-disabled'","item.isSelf ? '（你）' : ''","item.selectable ? '' : ' · 不可选'","skill.result","skill.result.title","skill.result.text","screen === 'home'","home.onlineReady ? 'is-ready' : 'is-pending'","home.onlineText","home.frameClass","home.avatarUrl","home.avatarHue","home.initial","home.nickname","home.rankTitle","home.hasMoreModes","home.featuredModes","item.active ? 'is-active' : ''","item.active","item.tagline","topRightTop > 74 ? topRightTop : 74","home.activeModeGem","home.activeModeName","home.modeHint","home.soloCounts","item.n","home.notice && !home.dialog","home.notice","friendsPanel.onlineCount > 0","friendsPanel.onlineCount","home.dialog","home.dialog === 'create' ? 'is-create' : ''","home.dialog === 'solo' ? '人机对战设置' : (home.dialog === 'quick' ? '选择对局人数' : (home.dialog === 'create' ? '创建房间' : '加入房间'))","home.modes","item.available ? '' : 'is-locked'","item.tag","home.dialog === 'create'","home.themes","item.description","home.dialog === 'quick'","item.n === 2 ? '1 名对手' : (item.n === 3 ? '2 名对手' : '3 名对手')","home.dialog === 'solo'","home.roomCounts","home.turnLimits","item.value","home.allowSpectate ? 'is-on' : 'is-off'","home.allowSpectate ? '👁' : '🚫'","home.allowSpectate ? '开启' : '关闭'","home.dialog === 'join'","home.joinCode","home.sfxOn ? 'is-on' : 'is-off'","home.sfxOn ? '🔊' : '🔇'","home.bgmOn ? 'is-on' : 'is-off'","home.bgmOn ? '🎵' : '🎵'","home.dialog !== 'solo' && home.dialog !== 'quick' && home.cloudHint","home.cloudHint","screen === 'room'","topRightTop > 14 ? topRightTop : 14","roomScreen.code","roomScreen.backend","roomScreen.statusText","roomScreen.themeName","roomScreen.turnLimitText","roomScreen.backendHint","roomScreen.seats","item.ready ? 'is-ready' : ''","item.tappable ? 'is-tappable' : ''","item.empty ? '+' : item.initial","item.isBot","item.ready ? 'is-ok' : (item.empty ? 'is-wait' : 'is-pending')","item.stateText","item.canToggleBot","item.seatAction","item.canKick","roomScreen.canStart ? 'is-ok' : ''","roomScreen.tip","roomScreen.isHost","roomScreen.counts","roomScreen.turnLimits","roomScreen.notice","roomScreen.creating","roomScreen.createFailed","roomScreen.isHost ? '你是房主 · 全员准备后即可开始' : '准备好后等房主开始'","roomScreen.canStart ? '' : 'btn-off'","roomScreen.startLabel","roomScreen.myReady ? 'btn-off' : ''","detail","detail.card.name","detail.card.level","detail.card.pointsLabel","detail.card.gemLabel","detail.card.buyClass","detail.card.photoClass","detail.card.artClass","detail.card.pointsText","detail.card.gemClass","detail.card.costs","detail.costLines","item.missing ? 'is-missing' : ''","item.raw","item.discount","item.need","detail.canBuy ? 'ok' : 'no'","detail.summary","detail.actionNote","detail.canBuy && detail.canAct","detail.buyLabel","!detail.canBuy && detail.canReserve && detail.canAct","nobleDetail","nobleDetail.title","nobleDetail.points","nobleDetail.photoClass","nobleDetail.artClass","nobleDetail.reqs","req.met ? '' : 'is-missing'","req.label","req.have","req.met ? '（已满足）' : '（还差 ' + req.missing + '）'","nobleDetail.ready ? 'ok' : 'no'","nobleDetail.summary","showReserved","reservedCards.length === 0","showRecords && records","records.rankTitle","records.stats.total","records.stats.wins","records.stats.winRate","records.stats.best","records.stats.avgScore","records.stats.streak","records.items","item.resultClass","item.resultText","item.modeText","item.rankText","item.dateText","item.scoreText","item.turnsText ? ' · ' + item.turnsText : ''","records.empty","records.notice","!records.empty","showRules","playerCount","endNotice","endNotice.leaderSeat","endNotice.leaderName","endNotice.leftText","resetVote && !gameOver","resetVote.title","resetVote.sub","resetVote.rows","item.cls","resetVote.note","resetVote.canAgree","resetVote.canReject","resetVote.canRestart","resetVote.canClose","gameOver","resultTitle","resultDetail","resultBoard","resultBoard.rows","item.isWinner ? 'is-winner' : ''","item.isMe ? 'is-me' : ''","item.rank === 1 ? 'is-first' : ''","item.rank","item.isMe","item.autoPlay","item.cardCount","item.cardPoints","item.nobleCount","item.noblePoints","item.totalTokens","item.disc","item.tok","showLobby","item.ready ? 'is-ok' : ''","playerDetail","playerDetail.title","playerDetail.subtitle","playerDetail.avatarUrl","playerDetail.avatarHue","playerDetail.initial","playerDetail.isBot || playerDetail.autoPlay","playerDetail.autoPlay ? 'is-auto' : 'is-bot'","playerDetail.points","playerDetail.cardCount","playerDetail.reservedCount","playerDetail.totalTokens","playerDetail.scoreLines","playerDetail.columns","cell.bonusShow ? '' : 'is-zero'","cell.bonusWide ? 'is-wide' : ''","cell.bonus","cell.tokenShow ? '' : 'is-zero'","cell.tokenWide ? 'is-wide' : ''","cell.token","playerDetail.reservedCards.length","playerDetail.reservedCards","item.level","item.pointsLabel","item.gemLabel","playerDetail.emptyReserved","playerDetail.nobles.length","playerDetail.nobles","playerDetail.emptyNobles","showProfile","profileDialog.avatarUrl","profileDialog.avatarHue","profileDialog.initial","profileDialog.nickname","profileDialog.avatarName","profileDialog.playerId","profileDialog.identityLabel","profileDialog.sinceText","profileDialog.identityDetail","profileDialog.showLogin","!profileDialog.canLogin","profileDialog.loginLabel","profileDialog.loginHint","profileDialog.rankTitle","profileDialog.statsLine","canUseNativeAvatar","profileDialog.nicknames","item","profileDialog.avatars","item.hue","profileDialog.notice","screen !== 'game'","showFriends","friendsPanel.count","friendsPanel.query","friendsPanel.found","friendsPanel.found.avatarStyle","!friendsPanel.found.avatarUrl","friendsPanel.found.initial","friendsPanel.found.nickname","friendsPanel.notice","friendsPanel.list","item.online ? 'is-online' : ''","item.avatarStyle","!item.avatarUrl","item.nickname","item.statusText","item.shortId","item.canInvite","item.uid","!item.canInvite && !friendsPanel.canInvite","!item.canInvite && friendsPanel.canInvite","friendsPanel.empty","!friendsPanel.ready","friendsPanel.ready","friendsPanel.myId","invitePop","invitePop.fromName","invitePop.roomCode","invitePop.moreText","showLeaderboard && leaderboard","leaderboard.sourceLine","leaderboard.showLoginHint","leaderboard.hasMe","leaderboard.myRankText","leaderboard.provisional","leaderboard.needText","leaderboard.rows","item.isChampion ? 'is-champion' : ''","item.section === 'trial' ? 'is-trial' : ''","item.sectionHead","item.section","item.sectionSub","item.sectionHead ? 'has-section' : ''","item.isChampion","item.frameClass || ''","!item.isChampion && item.avatarUrl","!item.isChampion && !item.avatarUrl","item.provisional","item.ratingText","item.provisional ? 'is-provisional' : ''","item.winRateFullText","item.bestWinText","item.avgScoreText","item.avgCardsText","item.avgNoblesText","item.avgTurnText","leaderboard.empty","leaderboard.scrollable","leaderboard.formulaText"];
 var EXPR_CACHE = {};
 function EV(id, scope) {
   var fn = EXPR_CACHE[id] || (EXPR_CACHE[id] = new Function('$s', 'with ($s) { return (' + EXPR_TEXTS[id] + '); }'));
@@ -17467,7 +17482,7 @@ window.renderStage = function (data) {
         $h.push("</div>");
         $h.push("<div");
         $h.push(" class=\"");
-        $h.push(ESC("lb-avatar is-champion"));
+        $h.push(ESC(("lb-avatar is-champion " + String(EV(524, $s67)))));
         $h.push("\"");
         $h.push(">");
         if (EV(14, $s67)) {
@@ -17506,10 +17521,10 @@ window.renderStage = function (data) {
         $h.push("</div>");
         $h.push("</div>");
       }
-      if (EV(524, $s67)) {
+      if (EV(525, $s67)) {
         $h.push("<div");
         $h.push(" class=\"");
-        $h.push(ESC("lb-avatar"));
+        $h.push(ESC(("lb-avatar " + String(EV(524, $s67)))));
         $h.push("\"");
         $h.push(">");
         $h.push("<img");
@@ -17523,10 +17538,10 @@ window.renderStage = function (data) {
         $h.push("</img>");
         $h.push("</div>");
       }
-      if (EV(525, $s67)) {
+      if (EV(526, $s67)) {
         $h.push("<div");
         $h.push(" class=\"");
-        $h.push(ESC("lb-avatar is-preset"));
+        $h.push(ESC(("lb-avatar is-preset " + String(EV(524, $s67)))));
         $h.push("\"");
         $h.push(">");
         $h.push("<text");
@@ -17560,7 +17575,7 @@ window.renderStage = function (data) {
         $h.push("你");
         $h.push("</text>");
       }
-      if (EV(526, $s67)) {
+      if (EV(527, $s67)) {
         $h.push("<text");
         $h.push(" class=\"");
         $h.push(ESC("lb-provisional"));
@@ -17575,18 +17590,11 @@ window.renderStage = function (data) {
       $h.push(ESC("lb-c-num is-score"));
       $h.push("\"");
       $h.push(">");
-      $h.push(ESC(EV(527, $s67)));
+      $h.push(ESC(EV(528, $s67)));
       $h.push("</text>");
       $h.push("<text");
       $h.push(" class=\"");
-      $h.push(ESC(("lb-c-num lb-c-rate " + String(EV(528, $s67)))));
-      $h.push("\"");
-      $h.push(">");
-      $h.push(ESC(EV(529, $s67)));
-      $h.push("</text>");
-      $h.push("<text");
-      $h.push(" class=\"");
-      $h.push(ESC("lb-c-num"));
+      $h.push(ESC(("lb-c-num lb-c-rate " + String(EV(529, $s67)))));
       $h.push("\"");
       $h.push(">");
       $h.push(ESC(EV(530, $s67)));
@@ -17619,10 +17627,17 @@ window.renderStage = function (data) {
       $h.push(">");
       $h.push(ESC(EV(534, $s67)));
       $h.push("</text>");
+      $h.push("<text");
+      $h.push(" class=\"");
+      $h.push(ESC("lb-c-num"));
+      $h.push("\"");
+      $h.push(">");
+      $h.push(ESC(EV(535, $s67)));
+      $h.push("</text>");
       $h.push("</div>");
       $h.push("</div>");
     }
-    if (EV(535, $s)) {
+    if (EV(536, $s)) {
       $h.push("<div");
       $h.push(" class=\"");
       $h.push(ESC("leaderboard-empty"));
@@ -17636,7 +17651,7 @@ window.renderStage = function (data) {
     }
     $h.push("</div>");
     $h.push("</div>");
-    if (EV(536, $s)) {
+    if (EV(537, $s)) {
       $h.push("<div");
       $h.push(" class=\"");
       $h.push(ESC("leaderboard-scroll-hint"));
@@ -17653,7 +17668,7 @@ window.renderStage = function (data) {
     $h.push(ESC("leaderboard-formula"));
     $h.push("\"");
     $h.push(">");
-    $h.push(ESC(EV(537, $s)));
+    $h.push(ESC(EV(538, $s)));
     $h.push("</text>");
     $h.push("<text");
     $h.push(" class=\"");

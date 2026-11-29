@@ -2601,6 +2601,11 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   background-size: 100% 100%; background-repeat: no-repeat;
   border: none; border-radius: 0; pointer-events: none;
 }
+/* 这两处容器自带 overflow:hidden（用来把方形头像裁成圆/圆角），
+   会把溢出的相框整个裁掉 —— 框画得出来但看不见。
+   小丑框出现时放行 overflow；头像本身仍有 border-radius 收边，不会露直角。 */
+.lb-avatar.avatar-frame-clown,
+.rank-avatar.avatar-frame-clown { overflow: visible; }
 .guild-count-pick {
   flex: 1; min-width: 0; height: 44px; padding: 3px; box-sizing: border-box;
   display: flex; align-items: stretch; gap: 3px;

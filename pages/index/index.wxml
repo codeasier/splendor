@@ -1571,14 +1571,14 @@
                    冠军行会同时渲染出专属框和一个多余的空头像圈。 -->
               <view wx:if="{{item.isChampion}}" class="lb-avatar-crown">
                 <view class="lb-crown-glow"></view>
-                <view class="lb-avatar is-champion">
+                <view class="lb-avatar is-champion {{item.frameClass || ''}}">
                   <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill"></image>
                   <text wx:if="{{!item.avatarUrl}}">{{item.initial}}</text>
                 </view>
                 <view class="lb-crown"><text>♛</text><view class="lb-crown-gem"></view></view>
               </view>
-              <view wx:if="{{!item.isChampion && item.avatarUrl}}" class="lb-avatar"><image src="{{item.avatarUrl}}" mode="aspectFill"></image></view>
-              <view wx:if="{{!item.isChampion && !item.avatarUrl}}" class="lb-avatar is-preset"><text>{{item.initial}}</text></view>
+              <view wx:if="{{!item.isChampion && item.avatarUrl}}" class="lb-avatar {{item.frameClass || ''}}"><image src="{{item.avatarUrl}}" mode="aspectFill"></image></view>
+              <view wx:if="{{!item.isChampion && !item.avatarUrl}}" class="lb-avatar is-preset {{item.frameClass || ''}}"><text>{{item.initial}}</text></view>
               <text class="lb-name {{item.isChampion ? 'is-champion' : ''}}">{{item.name}}</text>
               <text wx:if="{{item.isChampion}}" class="lb-champion">榜首</text>
               <text wx:if="{{item.isMe}}" class="lb-me">你</text>

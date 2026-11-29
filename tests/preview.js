@@ -506,7 +506,7 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
   const rows = [
     {
       section: 'official', rankText: '1', rank: 1, sectionHead: '正式榜', sectionSub: '满 3 局',
-      uid: 'u-champ', name: '珠宝大亨', initial: '珠',
+      uid: 'u-champ', name: '珠宝大亨', initial: '珠', frameClass: 'avatar-frame avatar-frame-gold',
       avatarUrl: '', isMe: false, isChampion: true, championLabel: '榜首',
       provisional: false, rating: 512, ratingText: '512',
       wins: 9, winsText: '9', bestWinScore: 18, bestWinText: '18',
@@ -515,7 +515,7 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
     },
     {
       section: 'official', rankText: '2', rank: 2, sectionHead: '', sectionSub: '',
-      uid: 'u-me', name: '本机玩家', initial: '本',
+      uid: 'u-me', name: '本机玩家', initial: '本', frameClass: '',
       avatarUrl: '', isMe: true, isChampion: false, championLabel: '',
       provisional: false, rating: 430, ratingText: '430',
       wins: 6, winsText: '6', bestWinScore: 16, bestWinText: '16',
@@ -524,7 +524,7 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
     },
     {
       section: 'trial', rankText: '1', rank: 1, sectionHead: '观察期', sectionSub: '满 3 局后晋级正式榜',
-      uid: 'u-new', name: '新人', initial: '新',
+      uid: 'u-new', name: '新人', initial: '新', frameClass: '',
       avatarUrl: '', isMe: false, isChampion: false, championLabel: '',
       provisional: true, rating: 120, ratingText: '120',
       wins: 1, winsText: '1', bestWinScore: 15, bestWinText: '15',
@@ -611,7 +611,10 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
     const champRows = page.data.leaderboard.rows.filter(function (r) { return r.isChampion; });
     assert(champRows.length === 1, '应恰好有 1 名榜首');
     assert(lb.indexOf('class="lb-avatar-crown"') > 0, '榜首应渲染专属头像框容器');
-    assert(lb.indexOf('class="lb-avatar is-champion"') > 0, '榜首头像应带专属样式');
+    // 榜首头像：既有原有金冠样式 is-champion，也有荣誉头像框 class（可为空）
+    assert(/class="lb-avatar is-champion[^"]*"/.test(lb), '榜首头像应带专属样式');
+    // 荣誉头像框注入后，冠军行的头像也应带上 frameClass（天梯榜是第五个渲染点）
+    assert(/class="lb-avatar is-champion[^"]*avatar-frame/.test(lb), '榜首头像应支持荣誉头像框');
     assert(lb.indexOf('class="lb-crown"') > 0, '榜首应渲染皇冠');
     assert(lb.indexOf('♛') > 0, '皇冠图形符号应存在');
     assert(lb.indexOf('class="lb-crown-glow"') > 0, '榜首应有背后辉光层');
@@ -623,7 +626,13 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
     // 冠军行只能有一个头像：WXML 的 wx:elif/wx:else 链在部分编译路径下不互斥，
     // 曾导致冠军行同时渲染专属框和一个多余的空头像圈（截图可见两个圆圈）。
     {
-      const avatars = (lb.match(/class="lb-avatar(?: is-champion| is-preset)?"/g) || []).length;
+      // class 后面可能跟荣誉头像框（avatar-frame ...），所以不能要求紧跟引号；
+      // 用 [^"]* 吞掉剩余部分，只锁「一个头像节点」这个结构意图。
+      // 只数头像本体：lb-avatar-crown 是冠军的外层容器，不是头像节点，必须排除，
+      // 否则每有 1 名冠军就多算 1 个（曾经因此把 3 个误算成 4 个）。
+      const _found = (lb.match(/class="lb-avatar(?: is-champion| is-preset)?"?[^"]*"/g) || [])
+        .filter(function (c) { return c.indexOf('lb-avatar-crown') < 0; });
+      const avatars = _found.length;
       // 3 行数据、每行 1 个头像 = 3
       assert(avatars === 3, '每行应只有 1 个头像，3 行共 3 个，实际 ' + avatars);
     }
