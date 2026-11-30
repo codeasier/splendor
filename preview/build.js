@@ -474,6 +474,35 @@ const boot = `
     }
   });
 
+  // 原生 hover-class 的按压反馈也要出现在 H5；不改 tap 业务或页面数据。
+  var hoverElement = null;
+  var hoverNames = [];
+  function clearHover() {
+    if (hoverElement && hoverElement.classList) {
+      hoverNames.forEach(function (name) { hoverElement.classList.remove(name); });
+    }
+    hoverElement = null;
+    hoverNames = [];
+  }
+  host.addEventListener('pointerdown', function (e) {
+    clearHover();
+    var el = e.target;
+    while (el && el !== host) {
+      var names = el.getAttribute && el.getAttribute('hover-class');
+      if (names && names !== 'none' && el.classList) {
+        hoverElement = el;
+        hoverNames = names.split(' ').filter(Boolean);
+        hoverNames.forEach(function (name) { el.classList.add(name); });
+        break;
+      }
+      el = el.parentNode;
+    }
+  });
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('pointerup', clearHover);
+    document.addEventListener('pointercancel', clearHover);
+  }
+
   // 触摸 / 鼠标拖拽委托：模拟 bindtouchstart / catchtouchmove / bindtouchend，支持悬浮菜单拖拽
   function findTouchHost(startEl, attr, catchAttr) {
     var el = startEl;

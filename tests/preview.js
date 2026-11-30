@@ -209,6 +209,7 @@ assert(out.indexOf('deck-stack deck-art-') > 0, '牌库牌背应渲染');
 console.log('横屏：12 个卡槽 / 写实卡面 / 宝石 / 筹码 / 贵族 / 牌库 全部正常');
 console.log('舞台 transform:', /class="stage" style="([^"]+)"/.exec(out)[1]);
 assert(a.page.data.stageRotate === 0, '横屏窗口不应旋转舞台');
+assert(/width:1080px;margin-left:-540px/.test(/class="stage" style="([^"]+)"/.exec(out)[1]), '进入对局必须恢复固定1080牌桌，不能沿用大厅扩宽');
 
 // 1.3 成本气泡恒为印刷值 · 绿光/金光分流 · 预留卡上桌
 const p3 = a.page;

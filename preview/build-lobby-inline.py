@@ -14,11 +14,11 @@ H5 预览（浏览器能解析相对路径）看起来完全正常，但小程�
 产物与来源
 ------------------------------------------------------------------
   模板 : preview/lobby-pixel.template.wxss        （人写的样式，url 用占位路径）
-  母版 : ../tmp/rena/assets/**                   （素材包，保留原始分辨率与宽高比）
-  PNG  : ../splendor-assets/lobby2/**            （本脚本读这里，不读 lobby2-pixel）
+  母版 : 用户指定的 splendor_renaissance_pixel_wechat.zip + 8891ca5 运行美术
+  PNG  : ../splendor-assets/lobby-final/**       （不读未随回退恢复的旧 lobby2/）
 
-  ⚠️ 顺序：prepare-lobby-masters.py -> prepare-lobby-kit.py
-           -> 本脚本 -> preview/build.js。
+  ⚠️ 顺序：prepare-lobby-final.py -> 本脚本
+           -> optimize-runtime.py -> preview/build.js。
      v2 曾插入 pixelize-lobby.py 把大图降到 1/2 逻辑分辨率再放大回 2px 网格，
      有效信息量只剩 1/4，且商人/LOGO/模式插画宽高比被改写（任务书禁止）。
      v3 直接内联保持母版原始像素的成品，运行时用 cover/contain 等比铺放。
@@ -45,7 +45,9 @@ import sys
 from PIL import Image, ImageChops
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.normpath(os.path.join(ROOT, '..', 'splendor-assets', 'lobby2'))
+# Rebuilt from the restored runtime + the visually approved ZIP components.
+# The older unversioned lobby2/ contains stale art after a Git rollback.
+SRC = os.path.normpath(os.path.join(ROOT, '..', 'splendor-assets', 'lobby-final'))
 TEMPLATE = os.path.join(ROOT, 'preview', 'lobby-pixel.template.wxss')
 OUT = os.path.join(ROOT, 'pages', 'index', 'lobby-pixel.generated.wxss')
 # H5 预览不背小程序专属的 base64：同一批（无损择优后的）字节另存为独立文件，

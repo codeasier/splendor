@@ -793,12 +793,14 @@ function lobbyImage(name, fallback) {
   const file = path.join(lobbyDir, name);
   return fs.existsSync(file) ? imgBg(file) : bg(fallback());
 }
-lines.push('.theme-thumb-royal { background-image: ' + lobbyImage('scene.jpg', lobbyArt.sceneSVG) + '; }');
-lines.push('.guild-quick { background-image: ' + bg(lobbyArt.buttonSVG('gold')) + '; }');
-lines.push('.guild-action { background-image: ' + bg(lobbyArt.buttonSVG('wine')) + '; }');
-['table', 'door', 'book', 'records', 'settings'].forEach(function (key) {
-  lines.push('.guild-icon-' + key + ' { background-image: ' + bg(lobbyArt.iconSVG(key)) + '; }');
-});
+// Royal is a nonselectable fallback, so its 100KB thumbnail has no rendered
+// consumer. Keep its source on disk, but emit it only if the theme is enabled.
+// The lobby's complete pixel buttons already come from its generated skin;
+// embedding the old, always-overridden SVG buttons wastes another 7KB.
+if (require('../utils/theme.js').selectable('royal')) {
+  lines.push('.theme-thumb-royal { background-image: ' + lobbyImage('scene.jpg', lobbyArt.sceneSVG) + '; }');
+}
+// The lobby's semantic icons are likewise supplied by its approved pixel skin.
 lines.push('');
 // 伪 3D 桌面素材。rival-plaque 用双类提权：art.wxss 由 @import 置于最前，
 // 否则会被 index.wxss 里同名的 background 简写反向覆盖。

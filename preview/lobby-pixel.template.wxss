@@ -1,27 +1,14 @@
 /* ==================================================================
-   璀璨宝石 · 宝石商人 | 大厅 v4（第二轮 UI 精修）
+   璀璨宝石 · 宝石商人 | 已验收组件的专项精修
    ------------------------------------------------------------------
-   本轮只做「结构修复 + 材质统一 + 层级重建」，不推倒重做。
-   实测根因（headless Chrome 盒模型 + 逐像素 alpha，非估算）：
-
-     P0-1 卡片透明空洞：kit/card_186x247.png 中心/底部像素 alpha=0，
-           它只是九宫格的「边框」。原型 demo.html 用
-           `border-image: url(panel_parchment.png) 10 fill stretch` 的
-           **fill** 把中心填成羊皮纸；离线扩展 9-slice 时丢了 fill。
-           实测卡片高 282px、插画仅 144px(51.1%)、铭牌 55px，
-           **底部 61px 全透出场景**。v4 换用 prepare-lobby-v4-kit.py
-           重制的 card_solid_*.png（中心 alpha=255），art 提到 68%，
-           标题+描述直接落在一整块羊皮纸底板上，不再用悬浮小矩形。
-
-     P0-2 三区失序：Logo 底 y157 与卡片顶 y148 **重叠 9px**；
-           未开放玩法独占 62px 一行挤压主体。v4 把 header 提到 152px
-           + body margin-top 12px，释放占位排空间给卡片；
-           未开放玩法收进「更多玩法」弹窗，底栏 8 格精简为 7 格。
-
-     P1 按钮/导航：原始按钮 64x28 / ~310B 只有一条细棕边，放大后就是
-           纯色矩形；导航语义错配（rules->袋子、settings->成就、
-           records->卡牌）。v4 用统一 2px 网格重绘四态按钮，并把
-           书籍 / 齿轮 / 卷轴按统一 64x64 画布重导出。
+   基线 8891ca5；仅集成阶段 B 获用户确认的卡片、按钮、纸面。
+   背景、商人、Logo、三列布局及导航入口沿用回退版本。
+   卡片的重复内框/红条/金纹原先烘焙在贴图中；右侧裁切还叠加了
+   width:100% 与 margin 的尺寸冲突。现使用完整无字原画、单张透明
+   古金外框、独立描光和徽章，固定 4:5 卡比，不填满主体高度。
+   按钮保留原金属滚边与底部厚度；纸面只局部去掉周期横线。
+   面板/按钮离线切片合成后整图绘制，避免分片在舞台非整数缩放下出现细缝。
+   素材来源与可复现步骤见 preview/prepare-lobby-final.py。
 
    ⚠️ 本文件是模板。小程序 WXSS 的 url() 不接受包内本地图片，下面
    ../../assets/lobby2/ 路径必须由 preview/build-lobby-inline.py
@@ -46,10 +33,10 @@
   --gap:         14px;
   --gap-sm:      8px;
   --pad:         16px;
-  --art-ratio:   68%;       /* 玩法卡插画区高度，任务书要求 65~72% */
+  --art-ratio:   74%;       /* 内部插画 / 连续纸面：74 / 26 */
   --btn-main-h:  62px;      /* 主按钮：全场最高的操作 */
-  --btn-sub-h:   44px;      /* 次级按钮 */
-  --btn-count-h: 40px;      /* 人数选择 */
+  --btn-sub-h:   46px;      /* 844×390 下约 32px，同验收样张 */
+  --btn-count-h: 43px;      /* 844×390 下约 30px，同验收样张 */
   --nav-h:       62px;
   --header-h:    152px;
   --shadow-card: 0 4px 0 rgba(46,10,7,.55), 0 14px 26px rgba(0,0,0,.38);
@@ -70,14 +57,15 @@
 
 /* 字体层级（本轮把标题/主按钮整体加粗加号，不靠描边撑可读性）
    Logo        图片    像素艺术字（母版自带金字）
-   玩法/面板名  22px 700  宋体系      深棕 #3d1a15
-   主按钮      20px 700  UI 无衬线   暖白 #fff8e4
-   次按钮      15px 600  UI 无衬线
-   导航        14px 600  UI 无衬线
-   规则/描述    13px 400  UI 无衬线   #7a5238
+    玩法/面板名  23/24px 700 宋体系    深棕 #3d1a15
+    主按钮      23px 700  UI 无衬线   暖白 #fff8e4
+    次按钮      18px 600  UI 无衬线
+    导航        16px 600  UI 无衬线
+    规则/描述    16px 400  UI 无衬线   #7a5238
    数字        14px 600  tabular-nums
    最小 12px；禁止位图文字 / 900 超粗 / 多重 text-shadow。            */
 .home-screen text { -webkit-font-smoothing: antialiased; }
+.screen-layer.home-screen { width: 100%; height: 100%; }
 
 /* ==================================================================
    1. LobbyScene：远景 -> 人物 -> 接触阴影 -> 前景道具 -> UI
@@ -87,6 +75,7 @@
    ================================================================== */
 .home-screen .guild-scenery {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 0;
+  width: auto; height: auto;
   background-image: url("../../assets/lobby2/bg/hall.png");
   background-size: cover;
   background-position: center center;
@@ -265,11 +254,10 @@
 .home-screen .guild-currency-settings .guild-icon { width: 24px; height: 24px; }
 
 /* ==================================================================
-   4. PixelModeCard：完整封闭实体卡
+   4. PixelModeCard：完整原画 / 连续纸面 / 单层金框 / 描光 / 徽章
    ------------------------------------------------------------------
-   卡框素材自带不透明羊皮纸底板 + 四层古金 + 四角雕花 + 像素倒角，
-   不再用 CSS 直角矩形边框 / 多层描边 / 悬浮小铭牌去掩盖素材缺陷。
-   插画 68% + 标题描述 32%，两卡完全同构；新增玩法横向滚动扩展。
+   卡框是完整 400×500 透明素材，等比显示；未选中卡片不压暗。
+   内容只在框内裁切，勾选在卡根层，避免右侧再次截断。
    ================================================================== */
 .home-screen .guild-modes {
   left: auto; right: auto; top: auto;
@@ -281,43 +269,42 @@
 .home-screen .guild-modes-head { display: none; }
 .home-screen .guild-modes-grid {
   width: 100%; height: 100%;
-  display: flex; align-items: stretch; justify-content: flex-start;
+  display: flex; align-items: center; justify-content: flex-start;
   gap: var(--gap, 14px);
   margin-top: 0; padding: 0 2px;
-  overflow-x: auto; overflow-y: hidden;
+  overflow: visible;
 }
 .home-screen .guild-mode-chip {
   flex: 0 0 calc(50% - 7px);
-  width: auto; height: 100%; min-height: 0;
-  /* padding 必须为 0：height:68% 是相对 content box 计算的，
-     若这里留 14px 上下 padding，插画实际只占卡片外框 61.7%（实测）。
-     内缩改由 art / copy 各自的 margin 承担，68% 才真正等于整卡 68%。 */
+  width: auto; height: auto; min-height: 0; aspect-ratio: 4 / 5;
   padding: 0; box-sizing: border-box;
-  border: none; border-radius: 0; overflow: hidden;
+  border: none; border-radius: 0; overflow: visible;
   position: relative;
-  display: flex; flex-direction: column;
-  background-image: url("../../assets/lobby2/kit/card_solid_186x300.png");
-  background-size: 100% 100%; background-repeat: no-repeat;
+  display: block;
+  background: none;
   image-rendering: pixelated;
-  box-shadow: var(--shadow-card, 0 4px 0 rgba(46,10,7,.55), 0 14px 26px rgba(0,0,0,.38));
-  transition: transform .14s ease, box-shadow .14s ease;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 0 #1d0b0a);
+  transition: transform .14s ease;
 }
 /* 雕花已画进素材，撤掉上一轮的 CSS 直角包角 */
 .home-screen .guild-mode-chip::before,
 .home-screen .guild-mode-chip::after { display: none; }
 
-/* 插画区：与卡框素材的 20px 古金边框逐像素对齐。
-   画框底、内金线、四角铆钉、卷草分隔全部由像素素材提供，
-   不再用 CSS inset 描边 + 纯色块去「补」一个假画框。 */
+.home-screen .guild-mode-content {
+  position: absolute; left: 6.4%; right: 6.4%; top: 5.13%; bottom: 5.13%;
+  display: flex; flex-direction: column;
+}
 .home-screen .guild-mode-art {
-  position: relative; height: var(--art-ratio, 68%); flex-shrink: 0;
-  margin: 20px 20px 0; overflow: hidden;
+  position: relative; width: auto; height: var(--art-ratio, 74%);
+  flex: 0 0 var(--art-ratio, 74%); min-height: 0;
+  margin: 0; overflow: hidden;
   border: none; border-radius: 0;
-  background: none;
+  background: url("../../assets/lobby2/final/velvet-blue.png") center / 64px 64px;
   image-rendering: pixelated;
 }
-.home-screen .guild-mode-art.is-entertainment { background: none; }
-/* 插画：竖版重制构图 160x214，contain 等比居中；禁止 100% 100% 强拉 */
+.home-screen .guild-mode-art.is-entertainment { background-image: url("../../assets/lobby2/final/velvet-red.png"); }
+/* 原画是 ZIP 内的完整 PNG，contain 保全构图，不补装饰条。 */
 .home-screen .guild-mode-scene.is-standard,
 .home-screen .guild-mode-scene.is-entertainment {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
@@ -325,50 +312,52 @@
   background-repeat: no-repeat;
   image-rendering: pixelated;
 }
-.home-screen .guild-mode-scene.is-standard      { background-image: url("../../assets/lobby2/mode/standard_v5_160x214.png"); }
-.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby2/mode/entertain_v5_160x214.png"); }
+.home-screen .guild-mode-scene.is-standard      { background-image: url("../../assets/lobby2/final/standard.png"); }
+.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby2/final/entertainment.png"); }
+.home-screen .guild-mode-frame,
+.home-screen .guild-mode-selection {
+  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: url("../../assets/lobby2/final/card-frame.png") center / 100% 100% no-repeat;
+  image-rendering: pixelated; pointer-events: none; z-index: 2;
+}
+.home-screen .guild-mode-selection {
+  background-image: url("../../assets/lobby2/final/card-selection.png"); z-index: 3;
+}
 .home-screen .guild-mode-art-shade { display: none; }
 .home-screen .guild-mode-check {
-  position: absolute; width: 30px; height: 30px; right: 6px; top: 6px;
-  border: none; border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,.5);
-  background: url("../../assets/lobby2/kit/check_30x30.png") center / contain no-repeat;
+  position: absolute; width: 36px; height: 37px; right: -4px; top: -4px;
+  border: none; border-radius: 0; box-shadow: none;
+  background: url("../../assets/lobby2/final/check.png") center / contain no-repeat;
+  pointer-events: none;
   z-index: 5;
 }
-.home-screen .guild-mode-check text { font-size: 0; }
 
-/* 标题 + 描述直接落在卡框素材下半部那张连续羊皮纸上。
-   copy 自己没有任何背景、边框或顶部金线 —— 上一版那条
-   ::before 渐变正是把标题区读成「悬浮小矩形文字框」的元凶。 */
+/* 连续纸面仅承担文案材质，没有自己的装饰边框或分隔金线。 */
 .home-screen .guild-mode-copy {
   position: relative;
-  flex: 1 1 auto; min-height: 0; height: auto; margin: 0 20px 20px;
-  padding: 4px 6px 6px; box-sizing: border-box;
-  border: none; border-radius: 0; background: none;
+  flex: 1 1 auto; min-height: 0; height: auto; margin: 0;
+  padding: 2px 0 0; box-sizing: border-box;
+  border: none; border-radius: 0;
+  background: url("../../assets/lobby2/final/card-paper.png");
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .home-screen .guild-mode-name {
   color: var(--ink, #3d1a15);
   font-family: var(--font-title, "Songti SC", serif);
-  font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: .5px;
+  font-size: 23px; font-weight: 700; line-height: 1.15; letter-spacing: 0;
   text-shadow: 0 1px 0 #fff8e4;
 }
 .home-screen .guild-mode-ornament { display: none; }
 .home-screen .guild-mode-tagline {
   color: var(--ink-soft, #7a5238);
-  font-size: 13px; font-weight: 400; line-height: 1.35; margin-top: 5px;
-  text-align: center;
+  font-size: 16px; font-weight: 400; line-height: 1.2; margin-top: 3px;
+  text-align: center; white-space: nowrap;
 }
 
-/* 选中：素材自带沿轮廓的祖母绿，CSS 只给一次克制的高亮脉冲 */
+/* 选中只显示独立轮廓与徽章，不改变原画、尺寸、金框或亮度。 */
 .home-screen .guild-mode-chip.is-active {
   border: none;
-  background-image: url("../../assets/lobby2/kit/card_solid_selected_186x300.png");
-  box-shadow: 0 0 0 2px rgba(61,212,156,.42), 0 4px 0 rgba(46,10,7,.55), 0 14px 26px rgba(0,0,0,.38);
-  animation: lobbyCardPulse .32s ease-out 1;
-}
-@keyframes lobbyCardPulse {
-  0%   { box-shadow: 0 0 0 3px rgba(61,212,156,.80), 0 4px 0 rgba(46,10,7,.55), 0 14px 26px rgba(0,0,0,.38); }
-  100% { box-shadow: 0 0 0 2px rgba(61,212,156,.42), 0 4px 0 rgba(46,10,7,.55), 0 14px 26px rgba(0,0,0,.38); }
+  background: none; box-shadow: none; animation: none;
 }
 .home-screen .guild-mode-hover { transform: translateY(-2px); }
 
@@ -384,8 +373,7 @@
   padding: 28px 18px 16px; box-sizing: border-box;
   border: none; border-radius: 0;
   display: flex; flex-direction: column;
-  background-image: url("../../assets/lobby2/kit/panel_v4_364x314.png");
-  background-size: 100% 100%; background-repeat: no-repeat;
+  background: none;
   image-rendering: pixelated;
   box-shadow: 0 4px 0 rgba(46,10,7,.5), 0 14px 28px rgba(0,0,0,.38);
   z-index: 6;
@@ -403,41 +391,50 @@
 .home-screen .guild-detail-crest,
 .home-screen .guild-panel-overline { display: none; }
 .home-screen .guild-panel-heading { align-items: center; }
+.home-screen .guild-panel-content {
+  position: relative; z-index: 1;
+  flex: 1 1 auto; min-height: 0; padding: 6px 8px; box-sizing: border-box;
+}
+.home-screen .guild-panel-paper { position: absolute; left: 20px; right: 20px; top: 20px; bottom: 20px; background: url("../../assets/lobby2/final/panel-paper.png"); image-rendering: pixelated; pointer-events: none; }
+/* 离线九宫格合成，再整图绘制，避免非整数舞台缩放产生分片细缝。 */
+.home-screen .guild-panel-surface { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: url("../../assets/lobby2/final/panel-default.png") center / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
+.home-screen.is-wide-lobby .guild-panel-surface { background-image: url("../../assets/lobby2/final/panel-wide.png"); }
 .home-screen .guild-panel-title {
   color: #fff2cf;
   font-family: var(--font-title, "Songti SC", serif);
-  font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: 1px;
+  font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: 1px;
   text-shadow: 0 1px 0 #6d120d;
 }
 .home-screen .guild-detail-rule { display: none; }
 .home-screen .guild-panel-subtitle {
-  min-height: 34px; margin-top: 12px;
+  display: block; min-height: 46px; margin-top: 0;
   color: var(--ink-soft, #7a5238);
-  font-size: 13px; font-weight: 400; line-height: 1.5; text-align: center;
+  font-size: 16px; font-weight: 400; line-height: 1.4; text-align: center;
 }
-.home-screen .guild-config-row { margin-top: var(--gap, 14px); gap: 10px; }
+.home-screen .guild-config-row { margin-top: 12px; gap: 10px; }
 .home-screen .guild-config-label {
-  color: var(--ink, #3d1a15); font-size: 13px; font-weight: 600; white-space: nowrap;
+  flex: 0 0 69px; color: var(--ink, #3d1a15); font-size: 17px; font-weight: 600; white-space: nowrap;
 }
 .home-screen .guild-count-pick {
-  height: var(--btn-count-h, 40px); padding: 0; gap: 8px;
+  height: var(--btn-count-h, 43px); padding: 0; gap: 6px;
   border: none; border-radius: 0; background: none;
 }
 /* 三个完全等宽等高的实体像素按钮 */
 .home-screen .guild-count-option {
   flex: 1 1 0; min-width: 0;
-  height: var(--btn-count-h, 40px);
+  position: relative; height: var(--btn-count-h, 43px);
   border: none; border-radius: 0; box-shadow: none;
   color: var(--ink, #3d1a15);
-  font-size: 15px; font-weight: 600; padding: 0;
+  font-size: 17px; font-weight: 600; padding: 0;
   font-variant-numeric: tabular-nums;
-  background-image: url("../../assets/lobby2/kit/count_v4_82x40.png");
+  background-image: url("../../assets/lobby2/final/count_v4_82x40.png");
   background-size: 100% 100%; background-repeat: no-repeat;
   image-rendering: pixelated;
 }
 .home-screen .guild-count-option.is-active {
   color: var(--ink, #3d1a15);
-  background-image: url("../../assets/lobby2/kit/count_v4_selected_82x40.png");
+  background-image: url("../../assets/lobby2/final/count_v4_selected_82x40.png");
+  background-size: 100% 100%; background-repeat: no-repeat; box-shadow: none;
 }
 
 /* ---- PixelButton：默认 / 按下 / 选中 / 禁用四态 ---- */
@@ -446,57 +443,70 @@
   height: var(--btn-main-h, 62px); min-height: var(--btn-main-h, 62px);
   margin-top: var(--gap, 14px); padding: 0 10px;
   border: none; border-radius: 0;
-  background-image: url("../../assets/lobby2/kit/btn_red_328x62.png");
-  background-size: 100% 100%; background-repeat: no-repeat;
+  background: none;
   image-rendering: pixelated;
   justify-content: center; align-items: center;
   transition: transform .12s ease;
 }
 /* 图标与文字作为一个整体居中，不再让图标绝对定位贴在左边 */
 .home-screen .guild-quick-copy {
+  position: relative; z-index: 1;
   flex: 1 1 auto;
   display: flex; flex-direction: row; align-items: center; justify-content: center;
   gap: 10px;
 }
 .home-screen .guild-quick-title {
-  color: #fff8e4; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: 1px;
+  color: #fff8e4; font-family: var(--font-ui, sans-serif);
+  font-size: 23px; font-weight: 700; line-height: 1.2; letter-spacing: 0;
   text-shadow: 0 1px 0 rgba(90,18,13,.9);
 }
 .home-screen .guild-quick-sub { display: none; }
 .home-screen .guild-quick-arrow {
   position: relative; left: auto; top: auto; transform: none;
-  width: 22px; height: 22px; flex-shrink: 0;
-  background: none; border: none; box-shadow: none; color: #fff8e4;
+  width: 18px; height: 20px; flex-shrink: 0;
+  background: url("../../assets/lobby2/final/play.png") center / contain no-repeat;
+  border: none; box-shadow: none; color: #fff8e4;
 }
-.home-screen .guild-quick-arrow text { font-size: 18px; margin: 0; }
+.home-screen .guild-quick-arrow text { font-size: 0; margin: 0; }
 .home-screen .guild-quick-pressed {
-  background-image: url("../../assets/lobby2/kit/btn_red_pressed_328x62.png");
   transform: translateY(3px);
 }
 .home-screen .guild-quick.is-disabled { opacity: .55; }
 
-.home-screen .guild-room-actions { gap: 10px; margin-top: var(--gap, 14px); }
+.home-screen .guild-room-actions { gap: 10px; margin-top: 13px; }
 .home-screen .guild-action {
   flex: 1 1 0; min-width: 0;
-  height: var(--btn-sub-h, 44px); padding: 0 8px; gap: 8px;
+  height: var(--btn-sub-h, 46px); padding: 0 8px; gap: 8px;
   border: none; border-radius: 0; box-shadow: none;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 600; color: #fff8e4;
+  font-size: 18px; font-weight: 600; color: #fff8e4;
   text-shadow: 0 1px 0 rgba(0,0,0,.45);
   image-rendering: pixelated;
   background-size: 100% 100%; background-repeat: no-repeat;
   transition: transform .12s ease, opacity .12s ease;
 }
-.home-screen .guild-action.action-create { background-image: url("../../assets/lobby2/kit/btn_blue_160x44.png"); }
-.home-screen .guild-action.action-join   { background-image: url("../../assets/lobby2/kit/btn_green_160x44.png"); }
-/* 次级按钮与主按钮同一套按压语义：换 pressed 素材 + 下移，不是只改 opacity */
-.home-screen .guild-action.action-create.guild-action-pressed { background-image: url("../../assets/lobby2/kit/btn_blue_pressed_160x44.png"); }
-.home-screen .guild-action.action-join.guild-action-pressed   { background-image: url("../../assets/lobby2/kit/btn_green_pressed_160x44.png"); }
+.home-screen .guild-action.action-create,
+.home-screen .guild-action.action-join { background: none; }
+.home-screen .guild-button-surface { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-size: 100% 100%; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; }
+.home-screen .guild-action .guild-icon,
+.home-screen .guild-action text { position: relative; z-index: 1; }
+.home-screen .guild-quick .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_red_default.png"); }
+.home-screen .guild-quick-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_red_pressed_default.png"); }
+.home-screen.is-wide-lobby .guild-quick .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_red_wide.png"); }
+.home-screen.is-wide-lobby .guild-quick-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_red_pressed_wide.png"); }
+.home-screen .action-create .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_blue_default.png"); }
+.home-screen .action-create.guild-action-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_blue_pressed_default.png"); }
+.home-screen.is-wide-lobby .action-create .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_blue_wide.png"); }
+.home-screen.is-wide-lobby .action-create.guild-action-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_blue_pressed_wide.png"); }
+.home-screen .action-join .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_green_default.png"); }
+.home-screen .action-join.guild-action-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_green_pressed_default.png"); }
+.home-screen.is-wide-lobby .action-join .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_green_wide.png"); }
+.home-screen.is-wide-lobby .action-join.guild-action-pressed .guild-button-surface { background-image: url("../../assets/lobby2/final/btn_green_pressed_wide.png"); }
 .home-screen .guild-action-pressed { transform: translateY(2px); }
 .home-screen .guild-action.is-disabled { opacity: .55; }
-.home-screen .guild-action text { color: #fff8e4; font-size: 15px; font-weight: 600; }
+.home-screen .guild-action text { color: #fff8e4; font-size: 18px; font-weight: 600; }
 .home-screen .guild-icon-table { background-image: url("../../assets/lobby2/ui4/btn_create.png"); }
-.home-screen .guild-icon-door  { background-image: url("../../assets/lobby2/ui4/nav_friends.png"); }
+.home-screen .guild-icon-door  { background-image: url("../../assets/lobby2/final/join.png"); }
 .home-screen .guild-icon-table,
 .home-screen .guild-icon-door {
   width: 22px; height: 22px; flex-shrink: 0;
@@ -575,7 +585,7 @@
   flex: 0 0 var(--nav-h, 62px); height: var(--nav-h, 62px); width: 100%;
   padding: 5px 7px; box-sizing: border-box;
   display: flex; align-items: center; justify-content: space-around;
-  overflow-x: auto;
+  overflow: visible;
   border: none; border-radius: 0;
   background-image: url("../../assets/lobby2/kit/nav_bar_966x54.png");
   background-size: 100% 100%; background-repeat: no-repeat;
@@ -584,13 +594,14 @@
   z-index: 8;
 }
 .home-screen .guild-nav-item {
+  position: relative;
   flex: 1 0 118px; min-width: 118px; height: 50px; min-height: 0; max-height: 52px;
   flex-direction: row; justify-content: center; align-items: center;
   gap: 8px; border-radius: 0; padding: 0 4px;
   box-sizing: border-box;
 }
 .home-screen .guild-nav-item text {
-  color: #ffefd0; font-size: 15px; font-weight: 600; line-height: 1;
+  color: #ffefd0; font-family: var(--font-ui, sans-serif); font-size: 16px; font-weight: 600; line-height: 1;
   white-space: nowrap;
   text-shadow: 0 1px 0 rgba(46,10,7,.8);
 }
@@ -602,7 +613,7 @@
 .home-screen .guild-nav-item + .guild-nav-item::before { display: none; }
 /* 完整暖金色像素底板（素材），不再是 CSS 渐变矩形 */
 .home-screen .guild-nav-item.is-current {
-  background-image: url("../../assets/lobby2/kit/nav_selected_140x50.png");
+  background-image: url("../../assets/lobby2/final/nav_selected_140x50.png");
   background-size: 100% 100%; background-repeat: no-repeat;
   box-shadow: none;
 }
@@ -612,6 +623,17 @@
   background: #d63b30; border: 1px solid #fff8e4; border-radius: 2px;
   color: #fff8e4; font-size: 12px;
 }
+/* 透明点击扩展保留素材外观；844×390下至少约44px高，互不覆盖相邻操作。 */
+.home-screen .guild-count-option::after,
+.home-screen .guild-quick::after,
+.home-screen .guild-action::after,
+.home-screen .guild-nav-item::after {
+  content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px;
+}
+.home-screen .guild-action { position: relative; }
+.home-screen .guild-action::after { top: -9px; bottom: -9px; }
+.home-screen .guild-quick::after { top: -1px; bottom: -1px; }
+.home-screen .guild-nav-item::after { top: -7px; bottom: -7px; }
 /* 语义化 class 映射（WXSS 不支持 :nth-child / 属性选择器） */
 .home-screen .nav-home      .guild-icon { background-image: url("../../assets/lobby2/ui4/nav_home.png"); }
 .home-screen .nav-records   .guild-icon { background-image: url("../../assets/lobby2/ui4/nav_records.png"); }

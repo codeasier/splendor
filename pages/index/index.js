@@ -193,7 +193,12 @@ function gemStyle(g) {
 function readWindowSize() {
   // 基础库版本差异：优先 getWindowInfo，低版本回退 getSystemInfoSync
   const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-  return { w: info.windowWidth, h: info.windowHeight };
+  const safe = info.safeArea;
+  return {
+    w: info.windowWidth, h: info.windowHeight,
+    safeLeft: safe ? Math.max(0, safe.left || 0) : 0,
+    safeRight: safe && safe.right <= info.windowWidth ? Math.max(0, info.windowWidth - safe.right) : 0
+  };
 }
 
 /**
@@ -208,6 +213,15 @@ function calcLayout(w, h) {
     return { scale: Math.min(w / DESIGN_W, h / DESIGN_H), rotate: 0 };
   }
   return { scale: Math.min(h / DESIGN_W, w / DESIGN_H), rotate: 90 };
+}
+
+// 大厅仅扩展横向可用画布，不改既有舞台缩放、角色尺寸或牌桌布局。
+// 真机按两侧较大安全区对称避让；竖屏模拟器仍由原来的90度策略处理。
+function lobbyStageWidth(size, layout) {
+  const span = layout.rotate ? size.h : size.w;
+  if (!span || !layout.scale) return DESIGN_W;
+  const inset = layout.rotate ? 0 : Math.max(size.safeLeft || 0, size.safeRight || 0);
+  return Math.max(DESIGN_W, Math.floor((span - 2 * inset) / (layout.scale || 1)));
 }
 
 /**
@@ -1656,6 +1670,7 @@ function buildViewModel(state, ui, layout, ctx) {
     return {
       stageScale: layout.scale,
       stageRotate: layout.rotate,
+      homeStageWidth: layout.lobbyWidth || DESIGN_W,
       topRightTop: layout.topRight || 10,
       menuOpen: false,
       menuX: menuPos.x,
@@ -2076,6 +2091,7 @@ function buildViewModel(state, ui, layout, ctx) {
   return {
     stageScale: layout.scale,
     stageRotate: layout.rotate,
+    homeStageWidth: layout.lobbyWidth || DESIGN_W,
     topRightTop: layout.topRight || 10,
     menuOpen: !!ui.menuOpen,
     menuX: menuPos.x,
@@ -2450,12 +2466,14 @@ Page(withTapSound({
   data: {
     stageScale: 1,
     stageRotate: 0,
+    homeStageWidth: DESIGN_W,
     topRightTop: 10
   },
 
   onLoad(options) {
     const size = readWindowSize();
     this._layout = calcLayout(size.w, size.h);
+    this._layout.lobbyWidth = lobbyStageWidth(size, this._layout);
     this._layout.topRight = topRightOffset(size.w, size.h, this._layout.rotate);
     this._aiTimer = null;
     this._pollTimer = null;
@@ -2725,10 +2743,12 @@ Page(withTapSound({
   onResize() {
     const size = readWindowSize();
     this._layout = calcLayout(size.w, size.h);
+    this._layout.lobbyWidth = lobbyStageWidth(size, this._layout);
     this._layout.topRight = topRightOffset(size.w, size.h, this._layout.rotate);
     this.setData({
       stageScale: this._layout.scale,
       stageRotate: this._layout.rotate,
+      homeStageWidth: this._layout.lobbyWidth,
       topRightTop: this._layout.topRight
     });
   },

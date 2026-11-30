@@ -58,6 +58,27 @@ assert(page.data.home.soloCounts.length === 3, '首页提供 2/3/4 人选项');
 assert(page.data.rows.length === 0, '首页不渲染牌桌');
 console.log('OK  入口界面 · 人机对战 / 邀请好友 / 加入房间');
 
+// 横向留边来自固定舞台：大厅只扩宽可用画布，不能改变牌桌缩放或侵占刘海。
+{
+  const originalWindow = global.wx.getWindowInfo;
+  [
+    { windowWidth: 844, windowHeight: 390, usable: 844 },
+    { windowWidth: 844, windowHeight: 390, safeArea: { left: 44, right: 800 }, usable: 756 },
+    { windowWidth: 1080, windowHeight: 560, usable: 1080 },
+    { windowWidth: 1280, windowHeight: 720, usable: 1280 }
+  ].forEach(function (info) {
+    global.wx.getWindowInfo = function () { return info; };
+    page.onResize();
+    const scale = Math.min(info.windowWidth / 1080, info.windowHeight / 560);
+    const width = page.data.homeStageWidth * scale;
+    assert(Math.abs(page.data.stageScale - scale) < 1e-9, '大厅扩宽不能改变牌桌/角色缩放');
+    assert(width <= info.usable + 0.01 && width >= info.usable - 1, '大厅宽度应覆盖可用空间并避让安全区');
+  });
+  global.wx.getWindowInfo = originalWindow;
+  page.onResize();
+}
+console.log('OK  大厅横向画布 · 安全区保留 / 牌桌缩放不变');
+
 // 联机建房默认值（第七十六轮）：回合计时 30 秒、观战开启。
 // 这两项是产品决策，容易被后续重构悄悄改回，必须显式锁住。
 assert(page.data.home.turnLimit === 30, '联机建房默认回合计时应为 30 秒');

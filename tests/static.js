@@ -897,12 +897,11 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   if (/@import\s+"lobby-pixel\.wxss"/.test(indexWxss)) {
     bad('index.wxss 仍 @import 模板版 lobby-pixel.wxss（小程序端图片会全空）');
   }
-  // v3：内联脚本必须读保持母版分辨率的 lobby2/，不能再读降分辨率的硬化目录
+  // 已验收素材从回退版运行字节和指定ZIP重建，不能读未随Git回退的旧目录。
   const inlineScript = read('preview/build-lobby-inline.py');
   const srcLine = /SRC\s*=\s*os\.path\.normpath\([^)]*\)/.exec(inlineScript);
-  if (!srcLine || /lobby2-pixel/.test(srcLine[0]) || !/'lobby2'/.test(srcLine[0])) {
-    bad('build-lobby-inline.py 的 SRC 必须指向 lobby2（母版分辨率成品），'
-      + '不能是 lobby2-pixel 降分辨率硬化目录');
+  if (!srcLine || !/'lobby-final'/.test(srcLine[0])) {
+    bad('build-lobby-inline.py 的 SRC 必须指向已核对的 lobby-final，不能回流旧轮素材');
   }
   // H5 预览外链清单：保证 H5 与小程序看到的是同一批字节
   const manifestPath = path.join(ROOT, 'preview/h5-assets/manifest.json');
@@ -1003,62 +1002,64 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('视觉品质 · 程序渲染文字 / 分级字号 / 等比素材 / 24-41-35 网格');
 })();
 
-// 7.21 第二轮 UI 精修（v4）：封闭卡片 / 三区 / 实体按钮 / 字体层级。
-//      对应任务书 P0、P1。每一条都针对上一轮实测出来的具体缺陷，
-//      防止后续重排又把卡片改回「空心框 + 悬浮铭牌」。
+// 7.21 最终组件精修：完整原画 / 4:5卡比 / 独立徽章 / 连续纸面。
+// 保留历史回归意图，撤销旧68%/20px/拉满高度这些造成裁切的实现锁。
 (function () {
   const fails = [];
   function bad(m) { fails.push(m); }
   const tpl = read('preview/lobby-pixel.template.wxss');
-  const kitPath = path.join(ROOT, 'preview/prepare-lobby-v4-kit.py');
-  const kit = fs.existsSync(kitPath) ? read('preview/prepare-lobby-v4-kit.py') : '';
+  const kitPath = path.join(ROOT, 'preview/prepare-lobby-final.py');
+  const kit = fs.existsSync(kitPath) ? read('preview/prepare-lobby-final.py') : '';
 
-  // 1) P0-1 卡片封闭：不透明卡框 + 插画 65~72% + 无悬浮铭牌
-  if (!/card_solid_186x300\.png/.test(tpl) || !/card_solid_selected_186x300\.png/.test(tpl)) {
-    bad('模式卡必须使用重制的封闭羊皮纸卡框（card_solid_*）');
+  // 1) 卡框/选中独立，纯净插画没有烘焙的红条、金纹或第二重框。
+  if (!/final\/card-frame\.png/.test(tpl) || !/final\/card-selection\.png/.test(tpl)) {
+    bad('模式卡必须使用完整透明金框与独立选中轮廓');
   }
   if (/nameplate_166x52\.png/.test(tpl)) {
     bad('仍在用悬浮小铭牌当文字底板 —— 标题与描述应共享整块羊皮纸');
   }
-  if (!/--art-ratio:\s*68%/.test(tpl)) bad('插画区比例令牌必须为 68%（任务书 65~72%）');
+  if (/standard_v5|entertain_v5|card_solid/.test(tpl)) bad('模板仍引用烘焙了重复内框或装饰条的旧卡面');
+  if (!/--art-ratio:\s*74%/.test(tpl)) bad('内部插画应保持已验收的74%比例');
   const artRule = /\.guild-mode-art\s*\{([^}]*)\}/.exec(tpl);
-  if (!artRule || !/height:\s*var\(--art-ratio,\s*68%\)/.test(artRule[1])) {
-    bad('.guild-mode-art 高度必须引用 --art-ratio（68%）');
+  if (!artRule || !/height:\s*var\(--art-ratio,\s*74%\)/.test(artRule[1])) {
+    bad('.guild-mode-art 必须引用74%比例');
   }
-  // 68% 必须相对整张卡，而不是被 padding 缩水后的 content box。
-  // 实测：chip padding:14px 时插画只占外框 61.7%，低于任务书 65% 下限。
   const chipRule = /\.guild-mode-chip\s*\{([^}]*)\}/.exec(tpl);
-  if (!chipRule || !/padding:\s*0/.test(chipRule[1])) {
-    bad('.guild-mode-chip 必须 padding:0，否则插画占比会缩水到 61.7%');
+  if (!chipRule || !/aspect-ratio:\s*4\s*\/\s*5/.test(chipRule[1])
+      || !/height:\s*auto/.test(chipRule[1]) || !/overflow:\s*visible/.test(chipRule[1])) {
+    bad('模式卡必须保持4:5、自动高度且不能裁切外部徽章');
   }
-  if (!/margin:\s*20px 20px 0/.test(artRule[1])) {
-    bad('.guild-mode-art 必须与卡框 20px 古金边框对齐（margin:20px 20px 0）');
-  }
-  // v5 实测教训：上一轮的深色 velvet 底 + inset 2px 金线把卡片切成
-  // 「深色块 + 独立浅色标题框」，正是任务书禁止的悬浮小矩形感。
-  if (/background-(color|image)\s*:/.test(artRule[1]) || /box-shadow/.test(artRule[1])) {
-    bad('.guild-mode-art 不得再用 CSS 背景色/背景图/inset 阴影伪造画框，画框应由像素素材提供');
+  if (!artRule || !/width:\s*auto/.test(artRule[1]) || !/margin:\s*0/.test(artRule[1])) {
+    bad('插画必须清除旧width:100%与外边距冲突');
   }
   const copyRule = /\.guild-mode-copy\s*\{([^}]*)\}/.exec(tpl);
-  if (!copyRule || /background-image/.test(copyRule[1])) {
-    bad('.guild-mode-copy 不得再挂独立背景图（应共用卡框的羊皮纸底板）');
+  if (!copyRule || !/border:\s*none/.test(copyRule[1]) || !/final\/card-paper\.png/.test(copyRule[1])) {
+    bad('文案必须落在无独立边框的连续纸面上');
   }
   if (/\.guild-mode-copy::before/.test(tpl)) {
     bad('标题区不得有 ::before 顶部金线，它会把标题区读成悬浮小矩形文字框');
   }
   if (!kit) {
-    bad('缺少 preview/prepare-lobby-v4-kit.py（重制卡框/按钮/图标的生成脚本）');
+    bad('缺少 preview/prepare-lobby-final.py（已验收素材的可复现生成脚本）');
   } else {
-    if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
-      bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
+    if (!/assets\/mode\/standard_art\.png/.test(kit) || !/assets\/mode\/entertainment_art\.png/.test(kit)
+        || !/baseline_file/.test(kit) || !/\.read_bytes\(\) == data/.test(kit)) {
+      bad('必须保全完整原画字节并从回退版恢复不变美术，不能拼接图标替代');
     }
-    // 卡框不能退回「几层纯色矩形」：必须有真实雕花 + 绳纹并像素级验收。
-    if (!/def fleur\(/.test(kit) || !/def guilloche_h\(/.test(kit)) {
-      bad('素材脚本必须实现鸢尾花角饰与菱形绳纹（不能只画多层直角色块）');
+  }
+  // 真实的祖先关系检查：徽章是卡片根节点的子层，不能再次放进插画裁切层。
+  const markup = read('preview/wxss-src/index.wxml').replace(/<!--[\s\S]*?-->/g, '');
+  const views = /<(\/?)view\b([^>]*)>/g;
+  const parents = [];
+  let vm;
+  while ((vm = views.exec(markup)) !== null) {
+    if (vm[1]) { parents.pop(); continue; }
+    const cls = (/\bclass="([^"]*)"/.exec(vm[2]) || ['', ''])[1];
+    if (/\bguild-mode-check\b/.test(cls) && (!/\bguild-mode-chip\b/.test(parents[parents.length - 1] || '')
+        || parents.some(function (p) { return /\bguild-mode-art\b/.test(p); }))) {
+      bad('勾选徽章必须独立于插画裁切容器');
     }
-    if (!/transitions >= 12/.test(kit)) {
-      bad('素材脚本必须逐像素验收金带绳纹（y=13 明暗交替 >=12 次）');
-    }
+    if (!/\/\s*$/.test(vm[2])) parents.push(cls);
   }
 
   // 2) P0-2 三区：Logo 独立顶部区、卡片与面板同基线、占位排退出
@@ -1074,33 +1075,33 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   }
 
   // 3) P1 PixelButton：四态 + 图标文字整体居中 + 主按钮最大
-  ['btn_red_pressed_328x62.png', 'btn_blue_160x44.png', 'btn_green_160x44.png',
+  ['btn_red_pressed_default.png', 'btn_blue_default.png', 'btn_green_default.png',
    'count_v4_selected_82x40.png', 'nav_selected_140x50.png'].forEach(function (f) {
     if (tpl.indexOf(f) < 0) bad('缺少按钮/选择器状态素材引用：' + f);
   });
   if (!/guild-quick-pressed/.test(tpl) || !/is-disabled/.test(tpl)) {
     bad('PixelButton 必须同时具备按下态与禁用态');
   }
-  if (!/--btn-main-h:\s*62px/.test(tpl) || !/--btn-sub-h:\s*44px/.test(tpl)) {
-    bad('主按钮必须高于次级按钮（62px / 44px 尺寸体系）');
+  if (!/--btn-main-h:\s*62px/.test(tpl) || !/--btn-sub-h:\s*46px/.test(tpl)) {
+    bad('主按钮必须保留高于次级按钮的视觉层级（62px / 46px）');
   }
   const arrow = /\.guild-quick-arrow\s*\{([^}]*)\}/.exec(tpl);
   if (!arrow || /position:\s*absolute/.test(arrow[1])) {
     bad('主按钮图标不得绝对定位贴在左侧，应与文字整体居中');
   }
 
-  // 4) 字体层级：玩法名 22/700、主按钮 20/700，不靠描边撑可读性
+  // 4) 字体层级：844视口下玩法名/主按钮约16px，不靠描边撑可读性。
   const nameRule = /\.guild-mode-name\s*\{([^}]*)\}/.exec(tpl);
-  if (!nameRule || !/font-size:\s*22px/.test(nameRule[1]) || !/font-weight:\s*700/.test(nameRule[1])) {
-    bad('玩法名称必须 22px / 700（本轮要求加大加粗）');
+  if (!nameRule || !/font-size:\s*23px/.test(nameRule[1]) || !/font-weight:\s*700/.test(nameRule[1])) {
+    bad('玩法名称必须保持已验收的字号/字重');
   }
   const quickRule = /\.guild-quick-title\s*\{([^}]*)\}/.exec(tpl);
-  if (!quickRule || !/font-size:\s*20px/.test(quickRule[1]) || !/font-weight:\s*700/.test(quickRule[1])) {
-    bad('主按钮文字必须 20px / 700');
+  if (!quickRule || !/font-size:\s*23px/.test(quickRule[1]) || !/font-weight:\s*700/.test(quickRule[1])) {
+    bad('主按钮文字必须保持已验收的字号/字重');
   }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('v4 精修 · 封闭卡片 / 68% 插画 / 三区布局 / 四态按钮 / 字体层级');
+  ok('最终组件 · 完整原画 / 4:5卡比 / 独立徽章 / 连续纸面 / 实体按钮');
 })();
 
 let qm;

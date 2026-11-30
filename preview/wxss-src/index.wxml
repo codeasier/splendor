@@ -2,7 +2,7 @@
      逻辑舞台 1080×560，按窗口等比缩放；所有数字、状态由 buildViewModel 实时驱动。
      绘制层级：桌布 → 接触投影 → 纸叠/筹码侧壁 → 卡面/筹码顶面 → 数字图标 → 选中轮廓 → 弹层。 -->
 <view class="viewport theme-{{themeId}}" catchtouchmove="noop">
-  <view class="stage" style="transform:rotate({{stageRotate}}deg) scale({{stageScale}});">
+  <view class="stage" style="transform:rotate({{stageRotate}}deg) scale({{stageScale}});width:{{screen === 'home' ? homeStageWidth : 1080}}px;margin-left:{{screen === 'home' ? -homeStageWidth / 2 : -540}}px;">
 
     <!-- ========== 场景层：酒红绒布、柔和光斑、边缘暗化、实体木框 ========== -->
     <view class="felt"></view>
@@ -645,7 +645,7 @@
     <!-- ========== /牌桌图层 ========== -->
 
     <!-- ========== 商会大厅：珠宝橱窗式首屏，主操作与玩法选择分区 ========== -->
-    <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen">
+    <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen {{homeStageWidth > 1145 ? 'is-wide-lobby' : ''}}">
       <view class="guild-scenery"></view>
       <view class="guild-scene-shade"></view>
       <!-- 只压暗 UI 组件后方，不做全屏压暗；远景与商人保持原有亮度。 -->
@@ -723,18 +723,18 @@
           <view wx:for="{{home.featuredModes}}" wx:key="key"
                 class="guild-mode-chip {{item.artClass}} {{item.active ? 'is-active' : ''}}"
                 bindtap="onSelectMode" data-key="{{item.key}}" hover-class="guild-mode-hover">
-            <view class="guild-mode-art {{item.artClass}}">
-              <view class="guild-mode-scene {{item.artClass}}"></view>
-              <view class="guild-mode-art-shade"></view>
-              <view wx:if="{{item.active}}" class="guild-mode-check"><text>✓</text></view>
-            </view>
-            <view class="guild-mode-copy">
-              <text class="guild-mode-name">{{item.name}}</text>
-              <view class="guild-mode-ornament">
-                <view class="guild-mode-line"></view><text>◇</text><view class="guild-mode-line"></view>
+            <view class="guild-mode-content">
+              <view class="guild-mode-art {{item.artClass}}">
+                <view class="guild-mode-scene {{item.artClass}}"></view>
               </view>
-              <text class="guild-mode-tagline">{{item.tagline}}</text>
+              <view class="guild-mode-copy">
+                <text class="guild-mode-name">{{item.name}}</text>
+                <text class="guild-mode-tagline">{{item.tagline}}</text>
+              </view>
             </view>
+            <view class="guild-mode-frame"></view>
+            <view wx:if="{{item.active}}" class="guild-mode-selection"></view>
+            <view wx:if="{{item.active}}" class="guild-mode-check"></view>
           </view>
         </view>
       </view>
@@ -743,6 +743,8 @@
            不再占用中部主体空间；卡片因此获得完整高度与稳定留白。 -->
 
       <view class="guild-panel">
+        <view class="guild-panel-paper"></view>
+        <view class="guild-panel-surface"></view>
         <view class="guild-panel-head">
           <view class="guild-detail-crest">
             <view class="guild-detail-crest-inner gem-icon {{home.activeModeGem}}"></view>
@@ -753,6 +755,7 @@
           </view>
         </view>
         <view class="guild-detail-rule"><view class="guild-detail-line"></view><text>◇</text><view class="guild-detail-line"></view></view>
+        <view class="guild-panel-content">
         <text class="guild-panel-subtitle">{{home.modeHint}}</text>
         <view class="guild-config-row">
           <text class="guild-config-label">对局人数</text>
@@ -765,6 +768,7 @@
           </view>
         </view>
         <view class="guild-quick" bindtap="onQuickStart" hover-class="guild-quick-pressed">
+          <view class="guild-button-surface"></view>
           <view class="guild-quick-copy">
             <view class="guild-quick-arrow"><text>▶</text></view>
             <text class="guild-quick-title">开始人机对局</text>
@@ -773,14 +777,17 @@
         </view>
         <view class="guild-room-actions">
           <view class="guild-action action-create" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
+            <view class="guild-button-surface"></view>
             <view class="guild-icon guild-icon-table"></view>
             <text>创建房间</text>
           </view>
           <view class="guild-action action-join" bindtap="onOpenHomeDialog" data-kind="join" hover-class="guild-action-pressed">
+            <view class="guild-button-surface"></view>
             <view class="guild-icon guild-icon-door"></view>
             <text>加入房间</text>
           </view>
         </view>
+        </view><!-- /guild-panel-content -->
       </view>
       </view><!-- /guild-body -->
 
