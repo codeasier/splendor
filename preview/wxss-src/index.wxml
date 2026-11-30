@@ -739,22 +739,8 @@
         </view>
       </view>
 
-      <!-- 未开放玩法：参考图里这是**模式区之外**的独立一排，横跨左侧。
-           只做展示，不绑定任何点击事件 —— 数据来自 available:false，
-           引擎没实现规则，绑事件就是假功能。 -->
-      <view wx:if="{{home.hasUpcoming}}" class="guild-upcoming">
-        <view class="guild-upcoming-more" bindtap="onOpenMoreModes" hover-class="guild-more-hover">
-          <view class="guild-upcoming-more-icon"></view>
-          <text>更多玩法</text>
-        </view>
-        <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-upcoming-item up-{{item.key}}">
-          <view class="guild-upcoming-lock"></view>
-          <view class="guild-upcoming-copy">
-            <text class="guild-upcoming-name">{{item.name}}</text>
-            <text class="guild-upcoming-sub">敬请期待</text>
-          </view>
-        </view>
-      </view>
+      <!-- 未开放玩法已收进「更多玩法」弹窗（见下方 guild-more-overlay），
+           不再占用中部主体空间；卡片因此获得完整高度与稳定留白。 -->
 
       <view class="guild-panel">
         <view class="guild-panel-head">
@@ -780,10 +766,10 @@
         </view>
         <view class="guild-quick" bindtap="onQuickStart" hover-class="guild-quick-pressed">
           <view class="guild-quick-copy">
+            <view class="guild-quick-arrow"><text>▶</text></view>
             <text class="guild-quick-title">开始人机对局</text>
             <text class="guild-quick-sub">快速开始 · 人机对战 · 可选 2–4 人</text>
           </view>
-          <view class="guild-quick-arrow"><text>▶</text></view>
         </view>
         <view class="guild-room-actions">
           <view class="guild-action action-create" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
@@ -798,10 +784,32 @@
       </view>
       </view><!-- /guild-body -->
 
+      <!-- 更多玩法：未开放模式收纳到二级弹层，释放中部主体空间。
+           条目数据仍来自 MODES 的 available:false，零事件绑定、
+           pointer-events:none；只做如实说明，不制造假入口。 -->
+      <view wx:if="{{home.moreOpen}}" class="guild-more-overlay" bindtap="onCloseMoreModes">
+        <view class="guild-more-dialog" catchtap="noop">
+          <view class="guild-more-head">
+            <text class="guild-more-title">更多玩法</text>
+            <view class="guild-more-close" bindtap="onCloseMoreModes">×</view>
+          </view>
+          <text class="guild-more-note">以下玩法正在筹备中，规则引擎尚未实现，暂不开放。</text>
+          <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-more-item">
+            <view class="guild-more-lock"></view>
+            <view class="guild-more-copy">
+              <text class="guild-more-name">{{item.name}}</text>
+              <text class="guild-more-desc">{{item.desc}}</text>
+            </view>
+            <text class="guild-more-tag">敬请期待</text>
+          </view>
+        </view>
+      </view>
+
       <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
-      <!-- 8 格导航：图标序列对齐参考图（主页/卡牌/背包/成就/排行榜/好友/公会/活动）。
-           文字保留项目真实功能名，避免把没实现的页面写成可点入口；
-           末两格是纯展示，不绑任何事件。 -->
+      <!-- 7 格导航：图标统一 64x64 画布 / 30px 显示尺寸，语义逐项修正
+           （战绩=卷轴 / 规则=书籍 / 设置=齿轮）。原「公会 / 活动」两个
+           零事件展示格合并成「更多玩法」真入口，减少无效元素；
+           每格 min-width 118px，小屏横向滚动而不是压缩文字与热区。 -->
       <view class="guild-nav">
         <view class="guild-nav-item nav-home is-current">
           <view class="guild-icon"></view>
@@ -823,11 +831,8 @@
           <view class="guild-icon"></view><text>好友</text>
           <view wx:if="{{friendsPanel.onlineCount > 0}}" class="guild-nav-badge">{{friendsPanel.onlineCount}}</view>
         </view>
-        <view class="guild-nav-item nav-locked nav-guild">
-          <view class="guild-icon"></view><text>公会</text>
-        </view>
-        <view class="guild-nav-item nav-locked nav-activity">
-          <view class="guild-icon"></view><text>活动</text>
+        <view class="guild-nav-item nav-more" bindtap="onOpenMoreModes" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>更多玩法</text>
         </view>
       </view>
 

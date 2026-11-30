@@ -693,15 +693,13 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('联机建房默认值 · 计时 30s / 观战开启 / 显式值不被覆盖 / 开关可见');
 })();
 
-// 7.17 未开放玩法占位排：必须展示，且**绝不能**绑定点击事件。
-//      背景：参考图有「轮抽模式 / 双人协作」这类未开放入口。项目在
-//      utils/user.js 的 MODES 里已标记 available:false，引擎没有实现规则。
-//      展示它们是诚实的；给它们绑 bindtap 就是假功能——点了没反应
-//      比不放这个入口更糟。
-//
-//      注意区分两种格子：
-//        .guild-upcoming-more  「更多玩法」= 真实入口，**必须**绑定
-//        .guild-upcoming-item  未开放玩法 = 纯展示，**禁止**绑定
+// 7.17 未开放玩法：收进「更多玩法」二级弹层，条目零事件。
+//      v4 移除了大厅里那一排占位格，把中部空间还给玩法卡片；
+//      「更多玩法」仍是真入口（现位于底栏第 7 格），打开的是
+//      如实列出 available:false 模式的弹层 —— 不是假功能。
+//      区分两种格子：
+//        .guild-nav-item.nav-more  「更多玩法」= 真实入口，必须绑定
+//        .guild-more-item          未开放玩法 = 纯展示，禁止绑定
 (function () {
   const pageWxml = read('pages/index/index.wxml');
   const pageJs = read('pages/index/index.js');
@@ -744,65 +742,89 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
     return '';
   }
 
-  // 占位排整体必须存在
-  const total = grab('guild-upcoming');
-  if (!total) bad('WXML 缺少 guild-upcoming 占位排');
+  // 大厅核心空间不得再有占位排
+  if (/class="guild-upcoming/.test(pageWxml)) {
+    bad('大厅仍有 guild-upcoming 占位排 —— 未开放玩法应收进「更多玩法」弹层');
+  }
+  // 弹层必须存在、由 home.moreOpen 驱动、可关闭
+  if (!/wx:if="\{\{home\.moreOpen\}\}"\s+class="guild-more-overlay"/.test(pageWxml)) {
+    bad('缺少由 home.moreOpen 驱动的「更多玩法」弹层');
+  }
+  if (!/moreOpen:\s*!!ui\.moreOpen/.test(pageJs)) {
+    bad('lobbyVM 未把 moreOpen 暴露给模板');
+  }
+  if (pageJs.indexOf('onCloseMoreModes()') < 0) {
+    bad('缺少 onCloseMoreModes（弹层必须能关闭）');
+  }
 
   // 「更多玩法」是真入口，必须可点
-  const more = grab('guild-upcoming-more');
-  if (!more) {
+  const moreTag = /<view class="guild-nav-item nav-more"[^>]*>/.exec(pageWxml);
+  if (!moreTag) {
     bad('缺少「更多玩法」入口');
-  } else if (more.indexOf('bindtap="onOpenMoreModes"') < 0) {
+  } else if (moreTag[0].indexOf('bindtap="onOpenMoreModes"') < 0) {
     bad('「更多玩法」应绑定 onOpenMoreModes（它是真实入口，不接事件就成了死按钮）');
   }
 
-  // 未开放玩法格：禁止任何事件绑定
-  const item = grab('guild-upcoming-item');
+  // 未开放玩法条目：禁止任何事件绑定
+  const item = grab('guild-more-item');
   if (!item) {
-    bad('缺少未开放玩法格');
+    bad('缺少更多玩法弹层的未开放条目');
   } else {
     const taps = item.match(/(bind|catch)(tap|longpress|touchstart|touchend)\s*=/g);
     if (taps) {
-      bad('未开放玩法格出现事件绑定 ' + taps.join(',') + ' —— 那属于假功能');
+      bad('未开放玩法条目出现事件绑定 ' + taps.join(',') + ' —— 那属于假功能');
     }
     if (item.indexOf('敬请期待') < 0) {
-      bad('未开放玩法格必须标注「敬请期待」');
+      bad('未开放玩法条目必须标注「敬请期待」');
     }
   }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('未开放玩法占位排 · 更多玩法可点 / 未开放格零事件 / 标注敬请期待');
+  ok('未开放玩法 · 收纳进弹层 / 更多玩法可点 / 条目零事件 / 标注敬请期待');
 })();
 
-// 7.18 底栏 8 格：与参考图对齐后新增的「公会 / 活动」两格是纯展示，
-//      绝不能绑事件（和 7.17 同一条原则：点了没反应比不放更糟）。
+// 7.18 底栏 7 格：合并两个零事件展示格为「更多玩法」真入口，
+//      并锁死图标语义、选中像素底板与小屏热区下限。
 (function () {
   const wxml = read('pages/index/index.wxml');
-  const wxss = read('pages/index/lobby-pixel.generated.wxss');
+  const tpl = read('preview/lobby-pixel.template.wxss');
   const fails = [];
   function bad(m) { fails.push(m); }
 
   const navAt = wxml.indexOf('<view class="guild-nav">');
   if (navAt < 0) { fail('WXML 缺少 guild-nav 底栏'); return; }
-  // 只取每格的开始标签：是否绑事件只看开始标签，不需要配对内层 view
-  const section = wxml.slice(navAt, wxml.indexOf('<!-- 人数、回合计时', navAt) < 0
-    ? wxml.length : wxml.indexOf('<!-- 人数、回合计时', navAt));
+  const endAt = wxml.indexOf('<!-- 人数、回合计时', navAt);
+  const section = wxml.slice(navAt, endAt < 0 ? wxml.length : endAt);
   const tags = section.match(/<view class="guild-nav-item[^"]*"[^>]*>/g) || [];
-  if (tags.length !== 8) bad('底栏应为 8 格，实际 ' + tags.length + ' 格');
-
+  if (tags.length !== 7) {
+    bad('底栏应为 7 格（移除两个零事件展示格、合并为「更多玩法」），实际 ' + tags.length + ' 格');
+  }
   const locked = tags.filter(function (t) { return t.indexOf('nav-locked') >= 0; });
-  if (locked.length !== 2) bad('应有 2 个未开放展示格，实际 ' + locked.length + ' 个');
-  locked.forEach(function (t) {
-    if (/(bind|catch)(tap|longpress|touchstart|touchend)\s*=/.test(t)) {
-      bad('底栏未开放展示格出现事件绑定 —— 那属于假功能');
-    }
+  if (locked.length) bad('底栏不应再有零事件展示格，实际 ' + locked.length + ' 个');
+  tags.forEach(function (t) {
+    if (t.indexOf('nav-home') >= 0) return;   // 当前页不需要事件
+    if (!/(bind|catch)tap\s*=/.test(t)) bad('底栏格缺少真实事件绑定：' + t.slice(0, 70));
   });
-  if (!/\.guild-nav-item\.nav-locked\s*\{[^}]*pointer-events:\s*none/.test(wxss)) {
-    bad('底栏未开放展示格必须 pointer-events:none（视觉锁定也要真的不可点）');
+
+  // 图标语义修正：战绩=卷轴 / 规则=书籍 / 设置=齿轮
+  [['nav-records', 'nav_records.png'], ['nav-rules', 'nav_rules.png'],
+   ['nav-settings', 'nav_settings.png']].forEach(function (p) {
+    const re = new RegExp('\\.' + p[0] + '\\s+\\.guild-icon\\s*\\{[^}]*' + p[1]);
+    if (!re.test(tpl)) bad('底栏图标语义错误：' + p[0] + ' 应指向 ' + p[1]);
+  });
+  // 小屏横向滚动而不是压缩文字与触控热区
+  const navItem = /\.guild-nav-item\s*\{([^}]*)\}/.exec(tpl);
+  if (!navItem || !/min-width:\s*118px/.test(navItem[1])) {
+    bad('底栏格必须 min-width:118px（小屏横向滚动，不压缩文字与热区）');
+  }
+  // 选中态必须是完整暖金像素底板，不是 CSS 渐变矩形
+  const current = /\.guild-nav-item\.is-current\s*\{([^}]*)\}/.exec(tpl);
+  if (!current || !/nav_selected_140x50\.png/.test(current[1])) {
+    bad('主页选中态必须用完整暖金像素底板素材');
   }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('底栏 8 格 · 未开放两格零事件 / pointer-events:none');
+  ok('底栏 7 格 · 语义图标 / 全部真入口 / 118px 热区 / 像素选中底板');
 })();
 
 // 7.19 大厅素材必须内联成 base64。
@@ -979,6 +1001,89 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
 
   if (fails.length) { fails.forEach(fail); return; }
   ok('视觉品质 · 程序渲染文字 / 分级字号 / 等比素材 / 24-41-35 网格');
+})();
+
+// 7.21 第二轮 UI 精修（v4）：封闭卡片 / 三区 / 实体按钮 / 字体层级。
+//      对应任务书 P0、P1。每一条都针对上一轮实测出来的具体缺陷，
+//      防止后续重排又把卡片改回「空心框 + 悬浮铭牌」。
+(function () {
+  const fails = [];
+  function bad(m) { fails.push(m); }
+  const tpl = read('preview/lobby-pixel.template.wxss');
+  const kitPath = path.join(ROOT, 'preview/prepare-lobby-v4-kit.py');
+  const kit = fs.existsSync(kitPath) ? read('preview/prepare-lobby-v4-kit.py') : '';
+
+  // 1) P0-1 卡片封闭：不透明卡框 + 插画 65~72% + 无悬浮铭牌
+  if (!/card_solid_186x300\.png/.test(tpl) || !/card_solid_selected_186x300\.png/.test(tpl)) {
+    bad('模式卡必须使用重制的封闭羊皮纸卡框（card_solid_*）');
+  }
+  if (/nameplate_166x52\.png/.test(tpl)) {
+    bad('仍在用悬浮小铭牌当文字底板 —— 标题与描述应共享整块羊皮纸');
+  }
+  if (!/--art-ratio:\s*68%/.test(tpl)) bad('插画区比例令牌必须为 68%（任务书 65~72%）');
+  const artRule = /\.guild-mode-art\s*\{([^}]*)\}/.exec(tpl);
+  if (!artRule || !/height:\s*var\(--art-ratio,\s*68%\)/.test(artRule[1])) {
+    bad('.guild-mode-art 高度必须引用 --art-ratio（68%）');
+  }
+  // 68% 必须相对整张卡，而不是被 padding 缩水后的 content box。
+  // 实测：chip padding:14px 时插画只占外框 61.7%，低于任务书 65% 下限。
+  const chipRule = /\.guild-mode-chip\s*\{([^}]*)\}/.exec(tpl);
+  if (!chipRule || !/padding:\s*0/.test(chipRule[1])) {
+    bad('.guild-mode-chip 必须 padding:0，否则插画占比会缩水到 61.7%');
+  }
+  if (!/margin:\s*14px 14px 0/.test(artRule[1])) {
+    bad('.guild-mode-art 必须用 margin 内缩（金边不被内容压住）');
+  }
+  const copyRule = /\.guild-mode-copy\s*\{([^}]*)\}/.exec(tpl);
+  if (!copyRule || /background-image/.test(copyRule[1])) {
+    bad('.guild-mode-copy 不得再挂独立背景图（应共用卡框的羊皮纸底板）');
+  }
+  if (!kit) {
+    bad('缺少 preview/prepare-lobby-v4-kit.py（重制卡框/按钮/图标的生成脚本）');
+  } else if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
+    bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
+  }
+
+  // 2) P0-2 三区：Logo 独立顶部区、卡片与面板同基线、占位排退出
+  if (!/--header-h:\s*152px/.test(tpl) || !/flex:\s*0\s+0\s+152px/.test(tpl)) {
+    bad('顶部品牌区必须 152px，保证 Logo 不压到玩法卡片');
+  }
+  if (!/\.guild-body\s*\{[^}]*margin-top:\s*12px/.test(tpl)) {
+    bad('中部主体必须有明确上间距，Logo 不能与卡片紧贴');
+  }
+  if (!/--nav-h:\s*62px/.test(tpl)) bad('底部导航区高度令牌缺失');
+  if (!/\.guild-upcoming\s*\{\s*display:\s*none/.test(tpl)) {
+    bad('未开放玩法占位排必须彻底退出大厅布局');
+  }
+
+  // 3) P1 PixelButton：四态 + 图标文字整体居中 + 主按钮最大
+  ['btn_red_pressed_328x62.png', 'btn_blue_160x44.png', 'btn_green_160x44.png',
+   'count_v4_selected_82x40.png', 'nav_selected_140x50.png'].forEach(function (f) {
+    if (tpl.indexOf(f) < 0) bad('缺少按钮/选择器状态素材引用：' + f);
+  });
+  if (!/guild-quick-pressed/.test(tpl) || !/is-disabled/.test(tpl)) {
+    bad('PixelButton 必须同时具备按下态与禁用态');
+  }
+  if (!/--btn-main-h:\s*62px/.test(tpl) || !/--btn-sub-h:\s*44px/.test(tpl)) {
+    bad('主按钮必须高于次级按钮（62px / 44px 尺寸体系）');
+  }
+  const arrow = /\.guild-quick-arrow\s*\{([^}]*)\}/.exec(tpl);
+  if (!arrow || /position:\s*absolute/.test(arrow[1])) {
+    bad('主按钮图标不得绝对定位贴在左侧，应与文字整体居中');
+  }
+
+  // 4) 字体层级：玩法名 22/700、主按钮 20/700，不靠描边撑可读性
+  const nameRule = /\.guild-mode-name\s*\{([^}]*)\}/.exec(tpl);
+  if (!nameRule || !/font-size:\s*22px/.test(nameRule[1]) || !/font-weight:\s*700/.test(nameRule[1])) {
+    bad('玩法名称必须 22px / 700（本轮要求加大加粗）');
+  }
+  const quickRule = /\.guild-quick-title\s*\{([^}]*)\}/.exec(tpl);
+  if (!quickRule || !/font-size:\s*20px/.test(quickRule[1]) || !/font-weight:\s*700/.test(quickRule[1])) {
+    bad('主按钮文字必须 20px / 700');
+  }
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('v4 精修 · 封闭卡片 / 68% 插画 / 三区布局 / 四态按钮 / 字体层级');
 })();
 
 let qm;

@@ -1101,6 +1101,8 @@ function lobbyVM(ui, profile) {
         : '浏览器预览环境，暂不可跨设备邀请'),
     joinCode: ui.joinCode || '',
     dialog: ui.homeDialog || '',
+    // 「更多玩法」二级弹层：未开放模式收在这里，不再占用大厅中部空间。
+    moreOpen: !!ui.moreOpen,
     notice: ui.homeNotice || '',
     // 声音开关状态：直接读音效模块（它内部已从 storage 恢复偏好），
     // 不另存一份 ui 字段，避免出现「界面显示开、实际静音」的不一致。
@@ -2367,6 +2369,7 @@ function freshUI(config) {
     roomCreateFailed: false,
     homeDialog: '',
     homeDialogBefore: null,
+    moreOpen: false,
     homeNotice: '',
     // 观战开关：建房时生效，默认开启。
     // 早期默认关闭是出于手牌隐私，但实测好友局里「想拉人围观」比「防陌生人看牌」
@@ -5138,6 +5141,7 @@ Page(withTapSound({
     if (this.ui.homeDialogBefore) Object.assign(this.ui, this.ui.homeDialogBefore);
     this.ui.homeDialogBefore = null;
     this.ui.homeDialog = '';
+    this.ui.moreOpen = false;
     this.ui.homeNotice = '';
     this.refresh('');
   },
@@ -5225,10 +5229,16 @@ Page(withTapSound({
     this.refresh('');
   },
 
-  /** 更多玩法：未开放模式只做如实说明，不制造假入口 */
+  /** 更多玩法：打开二级弹层，如实列出 available:false 的模式，不制造假入口 */
   onOpenMoreModes() {
     if (this.ui.screen !== 'home') return;
-    this.ui.homeNotice = '轮抽模式与双人协作正在筹备中，敬请期待';
+    this.ui.homeDialog = '';
+    this.ui.moreOpen = true;
+    this.ui.homeNotice = '';
+    this.refresh('');
+  },
+  onCloseMoreModes() {
+    this.ui.moreOpen = false;
     this.refresh('');
   },
 

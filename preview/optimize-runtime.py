@@ -59,8 +59,17 @@ def minify_css(text, keep_header=True):
 
 
 def minify_wxml(text):
-    """WXML 只删注释：标签间空白会影响 text 节点渲染，不能折叠。"""
-    return re.sub(r'<!--[\s\S]*?-->', '', text)
+    """WXML 无损精简：删注释 + 折叠标签之间的「换行 + 缩进」。
+
+    只匹配 `>\\s*\\n\\s*<` 形态，也就是由换行分隔的纯空白：
+      * 保留同行空格，`<text>A</text> <text>B</text>` 的空格不会被吞；
+      * 不进入任何标签内部，text 节点里的字符逐字不变。
+    WXML 中标签之间的换行不产生可见文本节点，折叠后渲染结果一致，
+    但 1600 余行的缩进可以为主包省下约 10KB —— 这是纯语法级收益，
+    不删规则、不降画质、不压素材。
+    """
+    text = re.sub(r'<!--[\s\S]*?-->', '', text)
+    return re.sub(r'>\s*\n\s*<', '><', text)
 
 
 def main():
