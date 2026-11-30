@@ -80,7 +80,7 @@ async function main() {
   // 只断言「可选主题」集合；完整清单随运营增删，硬编码会频繁失效。
   assert.deepStrictEqual(
     T.list().filter(function (t) { return t.selectable !== false; }).map(function (t) { return t.id; }),
-    ['pixel', 'immortal']
+    ['genshin', 'pixel', 'immortal']
   );
   assert.equal(T.has('royal'), true);
   assert.equal(T.selectable('royal'), false);
@@ -106,8 +106,9 @@ async function main() {
   assert.equal(T.forView('game', { themeId: 'immortal' }, { themeId: 'pixel' }).fallback, false);
   const first = T.list('pixel');
   first[0].name = 'changed';
-  // 原神/宝可梦主题已移除（第七十七轮，为放像素大厅素材腾包体并降 IP 风险）
-  assert.equal(T.list().filter(function (t) { return t.selectable !== false; })[0].name, '红白机像素');
+  // 原神主题已恢复：atlas 重压到 56KB 后重新纳入主包，可选主题首项是原神
+  assert.equal(T.list().filter(function (t) { return t.selectable !== false; })[0].name, '原神');
+  assert.equal(T.caption('genshin', 0), '温迪');
   assert.equal(T.caption('pixel', 2), '星际战机');
   assert.equal(T.caption('pixel', 5), '坦克堡垒');
   assert.equal(T.caption('pixel', 6), '天空飞艇');
@@ -171,6 +172,9 @@ async function main() {
   const indexWxss = fs.readFileSync(path.join(ROOT, 'pages/index/index.wxss'), 'utf8');
   assert(indexWxss.indexOf('theme-ai.generated.wxss') < 0, 'AI theme import must be removed');
   assert(indexWxss.indexOf('theme-immortal.generated.wxss') > 0, 'immortal theme import must be present');
+  assert(indexWxss.indexOf('theme-genshin.generated.wxss') > 0, 'genshin theme import must be present');
+  const genshinCss = fs.readFileSync(path.join(ROOT, 'pages/index/theme-genshin.generated.wxss'), 'utf8');
+  assert(genshinCss.indexOf('.viewport.theme-genshin') > 0, 'genshin style must ship with the theme');
   console.log('PASS 3x4 atlas styles and disabled-theme asset cleanup');
 
   const baseline = E.createGame({ playerCount: 2, rand: D.mulberry32(430) });

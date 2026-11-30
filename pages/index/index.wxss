@@ -2,6 +2,8 @@
 @import "theme-picker.wxss";
 @import "theme-pixel.generated.wxss";
 @import "theme-immortal.generated.wxss";
+/* 原神主题（820f5e8 曾误删）：atlas 已重压，见 preview/prepare-lobby-decor.py */
+@import "theme-genshin.generated.wxss";
 /* 像素大厅皮肤必须放在最后：它靠同名选择器覆盖前面几份样式的配色，
    提前引入会被后面的主题样式反覆盖。
    注意加载的是 generated 版 —— 小程序 WXSS 不支持 url() 引用包内本地

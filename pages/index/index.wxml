@@ -648,6 +648,9 @@
     <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen">
       <view class="guild-scenery"></view>
       <view class="guild-scene-shade"></view>
+      <!-- 左下角桌沿 + 筹码堆：纯装饰，遮住商人立绘下半身并托住占位排。
+           参考图里这一层承担遮挡关系，缺了它商人会直接压到「更多玩法」上。 -->
+      <view class="guild-props"></view>
 
       <view class="guild-header">
         <view class="guild-wordmark">
@@ -708,7 +711,7 @@
         </view>
         <view class="guild-modes-grid">
           <view wx:for="{{home.featuredModes}}" wx:key="key"
-                class="guild-mode-chip {{item.active ? 'is-active' : ''}}"
+                class="guild-mode-chip {{item.artClass}} {{item.active ? 'is-active' : ''}}"
                 bindtap="onSelectMode" data-key="{{item.key}}" hover-class="guild-mode-hover">
             <view class="guild-mode-art {{item.artClass}}">
               <view class="guild-mode-scene {{item.artClass}}"></view>
@@ -734,7 +737,7 @@
           <view class="guild-upcoming-more-icon"></view>
           <text>更多玩法</text>
         </view>
-        <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-upcoming-item">
+        <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-upcoming-item up-{{item.key}}">
           <view class="guild-upcoming-lock"></view>
           <view class="guild-upcoming-copy">
             <text class="guild-upcoming-name">{{item.name}}</text>
@@ -750,7 +753,7 @@
           </view>
           <view class="guild-panel-heading">
             <text class="guild-panel-overline">经典对局</text>
-            <text class="guild-panel-title">{{home.activeModeName}}</text>
+            <text class="guild-panel-title {{home.activeModeGem}}">{{home.activeModeName}}</text>
           </view>
         </view>
         <view class="guild-detail-rule"><view class="guild-detail-line"></view><text>◇</text><view class="guild-detail-line"></view></view>

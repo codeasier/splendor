@@ -4,10 +4,10 @@ const fs = require('fs');
 const path = require('path');
 
 // Shared geometry remains in index.wxss; each material palette is scoped.
+// 宝可梦主题已下线：不要再生成 theme-pokemon.generated.wxss，
+// 它没有被 @import 却仍会被打包，白占 60KB 主包。
+// 原神主题由 preview/prepare-lobby-decor.py 单独生成（3x3 JPEG atlas）。
 const PALETTES = {
-  pokemon: { outer: '#142e2a', table: '#236449', glow: '#8bcf7a', panel: '#194f43', deep: '#123b34',
-    edge: '#d7dfa4', ink: '#fff9db', muted: '#d6e8c8', accent: '#f5cd56', accentInk: '#243d28', radius: '12px',
-    cols: 3, rows: 3 },
   pixel: { outer: '#dfd2b5', table: '#8fd0f5', glow: '#d9f3ff', panel: '#fcf6e8', deep: '#eee2c5',
     edge: '#222034', ink: '#222034', muted: '#57506a', accent: '#c22626', accentInk: '#ffffff', radius: '2px',
     cols: 4, rows: 3 },

@@ -716,9 +716,15 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
     bad('utils/user.js 里应保留 available:false 的未开放模式定义');
   }
 
-  // 从 WXML 里按 class 精确切出某个容器块（做 view 配对）
+  // 从 WXML 里按 class token 切出某个容器块（做 view 配对）。
+  // 不能要求 class 属性恰好等于 cls：格子可能带额外语义 class
+  // （如 up-draft 用于挂点阵字标），那样会误报「缺少未开放玩法格」。
   function grab(cls) {
-    const at = pageWxml.indexOf('class="' + cls + '"');
+    const classRe = /class="([^"]*)"/g;
+    let at = -1, hit;
+    while ((hit = classRe.exec(pageWxml)) !== null) {
+      if (hit[1].split(/\s+/).indexOf(cls) >= 0) { at = hit.index; break; }
+    }
     if (at < 0) return '';
     const open = pageWxml.lastIndexOf('<view', at);
     let depth = 0, k = open;

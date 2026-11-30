@@ -1091,7 +1091,9 @@ console.log('三主题入口 / 三套主题房间与牌桌 / 退房恢复 OK');
   // 直接在大厅点选娱乐模式，状态与开局同源
   p.onSelectMode({ currentTarget: { dataset: { key: 'entertainment' } } });
   assert(p.ui.lobbyMode === 'entertainment', '大厅常驻卡片可切换娱乐模式');
-  assert(e.host.innerHTML.indexOf('guild-mode-chip is-active') > 0, '选中态应渲染');
+  // 卡片可能带额外语义 class（如 is-standard 用于挂字标），
+  // 不能要求 is-active 紧跟在 guild-mode-chip 后面。
+  assert(/class="guild-mode-chip[^"]*is-active/.test(e.host.innerHTML), '选中态应渲染');
   // 筹备中的模式给出提示但不切换
   p.onSelectMode({ currentTarget: { dataset: { key: 'draft' } } });
   assert(p.ui.lobbyMode === 'entertainment', '筹备中模式不可被选中');
