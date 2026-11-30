@@ -306,21 +306,18 @@
 .home-screen .guild-mode-chip::before,
 .home-screen .guild-mode-chip::after { display: none; }
 
-/* 插画区：天鹅绒纹理平铺填满，插画 contain 等比居中，无透明空洞 */
+/* 插画区：与卡框素材的 20px 古金边框逐像素对齐。
+   画框底、内金线、四角铆钉、卷草分隔全部由像素素材提供，
+   不再用 CSS inset 描边 + 纯色块去「补」一个假画框。 */
 .home-screen .guild-mode-art {
   position: relative; height: var(--art-ratio, 68%); flex-shrink: 0;
-  margin: 14px 14px 0; overflow: hidden;
+  margin: 20px 20px 0; overflow: hidden;
   border: none; border-radius: 0;
-  background-color: #3a1820;
-  background-image: url("../../assets/lobby2/mode/velvet_blue_160x214.png");
-  background-size: 160px 214px; background-repeat: repeat;
-  box-shadow: inset 0 0 0 2px rgba(122,80,28,.85), inset 0 0 18px rgba(0,0,0,.45);
+  background: none;
   image-rendering: pixelated;
 }
-.home-screen .guild-mode-art.is-entertainment {
-  background-image: url("../../assets/lobby2/mode/velvet_red_160x214.png");
-}
-/* 插画：母版 159x128 / 154x127，contain 等比居中，禁止 100% 100% 强拉 */
+.home-screen .guild-mode-art.is-entertainment { background: none; }
+/* 插画：竖版重制构图 160x214，contain 等比居中；禁止 100% 100% 强拉 */
 .home-screen .guild-mode-scene.is-standard,
 .home-screen .guild-mode-scene.is-entertainment {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
@@ -328,8 +325,8 @@
   background-repeat: no-repeat;
   image-rendering: pixelated;
 }
-.home-screen .guild-mode-scene.is-standard      { background-image: url("../../assets/lobby2/mode/standard.png"); }
-.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby2/mode/entertain.png"); }
+.home-screen .guild-mode-scene.is-standard      { background-image: url("../../assets/lobby2/mode/standard_v5_160x214.png"); }
+.home-screen .guild-mode-scene.is-entertainment { background-image: url("../../assets/lobby2/mode/entertain_v5_160x214.png"); }
 .home-screen .guild-mode-art-shade { display: none; }
 .home-screen .guild-mode-check {
   position: absolute; width: 30px; height: 30px; right: 6px; top: 6px;
@@ -339,17 +336,15 @@
 }
 .home-screen .guild-mode-check text { font-size: 0; }
 
-/* 标题 + 描述共享整块羊皮纸底板（由卡框素材提供），不再悬浮小矩形 */
+/* 标题 + 描述直接落在卡框素材下半部那张连续羊皮纸上。
+   copy 自己没有任何背景、边框或顶部金线 —— 上一版那条
+   ::before 渐变正是把标题区读成「悬浮小矩形文字框」的元凶。 */
 .home-screen .guild-mode-copy {
   position: relative;
-  flex: 1 1 auto; min-height: 0; height: auto; margin: 0 14px 14px;
-  padding: 6px 6px 8px; box-sizing: border-box;
+  flex: 1 1 auto; min-height: 0; height: auto; margin: 0 20px 20px;
+  padding: 4px 6px 6px; box-sizing: border-box;
   border: none; border-radius: 0; background: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-}
-.home-screen .guild-mode-copy::before {
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px;
-  background: linear-gradient(90deg, rgba(200,148,64,0) 0%, #c89440 18%, #ffe6a8 50%, #c89440 82%, rgba(200,148,64,0) 100%);
 }
 .home-screen .guild-mode-name {
   color: var(--ink, #3d1a15);
@@ -494,7 +489,10 @@
 }
 .home-screen .guild-action.action-create { background-image: url("../../assets/lobby2/kit/btn_blue_160x44.png"); }
 .home-screen .guild-action.action-join   { background-image: url("../../assets/lobby2/kit/btn_green_160x44.png"); }
-.home-screen .guild-action-pressed { transform: translateY(2px); opacity: .84; }
+/* 次级按钮与主按钮同一套按压语义：换 pressed 素材 + 下移，不是只改 opacity */
+.home-screen .guild-action.action-create.guild-action-pressed { background-image: url("../../assets/lobby2/kit/btn_blue_pressed_160x44.png"); }
+.home-screen .guild-action.action-join.guild-action-pressed   { background-image: url("../../assets/lobby2/kit/btn_green_pressed_160x44.png"); }
+.home-screen .guild-action-pressed { transform: translateY(2px); }
 .home-screen .guild-action.is-disabled { opacity: .55; }
 .home-screen .guild-action text { color: #fff8e4; font-size: 15px; font-weight: 600; }
 .home-screen .guild-icon-table { background-image: url("../../assets/lobby2/ui4/btn_create.png"); }
@@ -592,12 +590,12 @@
   box-sizing: border-box;
 }
 .home-screen .guild-nav-item text {
-  color: #ffefd0; font-size: 14px; font-weight: 600; line-height: 1;
+  color: #ffefd0; font-size: 15px; font-weight: 600; line-height: 1;
   white-space: nowrap;
   text-shadow: 0 1px 0 rgba(46,10,7,.8);
 }
 .home-screen .guild-nav .guild-icon {
-  width: 30px; height: 30px; flex-shrink: 0;
+  width: 32px; height: 32px; flex-shrink: 0;
   background-size: contain; background-repeat: no-repeat; background-position: center;
   image-rendering: pixelated;
 }

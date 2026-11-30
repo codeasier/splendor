@@ -1031,17 +1031,34 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   if (!chipRule || !/padding:\s*0/.test(chipRule[1])) {
     bad('.guild-mode-chip 必须 padding:0，否则插画占比会缩水到 61.7%');
   }
-  if (!/margin:\s*14px 14px 0/.test(artRule[1])) {
-    bad('.guild-mode-art 必须用 margin 内缩（金边不被内容压住）');
+  if (!/margin:\s*20px 20px 0/.test(artRule[1])) {
+    bad('.guild-mode-art 必须与卡框 20px 古金边框对齐（margin:20px 20px 0）');
+  }
+  // v5 实测教训：上一轮的深色 velvet 底 + inset 2px 金线把卡片切成
+  // 「深色块 + 独立浅色标题框」，正是任务书禁止的悬浮小矩形感。
+  if (/background-(color|image)\s*:/.test(artRule[1]) || /box-shadow/.test(artRule[1])) {
+    bad('.guild-mode-art 不得再用 CSS 背景色/背景图/inset 阴影伪造画框，画框应由像素素材提供');
   }
   const copyRule = /\.guild-mode-copy\s*\{([^}]*)\}/.exec(tpl);
   if (!copyRule || /background-image/.test(copyRule[1])) {
     bad('.guild-mode-copy 不得再挂独立背景图（应共用卡框的羊皮纸底板）');
   }
+  if (/\.guild-mode-copy::before/.test(tpl)) {
+    bad('标题区不得有 ::before 顶部金线，它会把标题区读成悬浮小矩形文字框');
+  }
   if (!kit) {
     bad('缺少 preview/prepare-lobby-v4-kit.py（重制卡框/按钮/图标的生成脚本）');
-  } else if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
-    bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
+  } else {
+    if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
+      bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
+    }
+    // 卡框不能退回「几层纯色矩形」：必须有真实雕花 + 绳纹并像素级验收。
+    if (!/def fleur\(/.test(kit) || !/def guilloche_h\(/.test(kit)) {
+      bad('素材脚本必须实现鸢尾花角饰与菱形绳纹（不能只画多层直角色块）');
+    }
+    if (!/transitions >= 12/.test(kit)) {
+      bad('素材脚本必须逐像素验收金带绳纹（y=13 明暗交替 >=12 次）');
+    }
   }
 
   // 2) P0-2 三区：Logo 独立顶部区、卡片与面板同基线、占位排退出
