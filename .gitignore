@@ -18,6 +18,9 @@ preview/render.generated.js
 # 大厅素材已由 preview/build-lobby-inline.py 内联成 base64，进
 # pages/index/lobby-pixel.generated.wxss。成品 PNG 放在工程外的
 # ../splendor-assets/lobby2/，clone 后不需要任何额外文件就能正常渲染。
+# 例外：preview/h5-assets/ 必须入库。H5 预览 index.html 通过外链引用这批
+# 无损 PNG/WebP（与小程序端 base64 内联是同一批字节），删掉即整屏缺图。
+# 它们由 build-lobby-inline.py 生成，位于 preview/ 下，不计入小程序主包。
 /assets/
 
 # 高清素材、总览图与打印 PDF 统一放在工程外的 ../splendor-assets/

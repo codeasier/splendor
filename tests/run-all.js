@@ -23,8 +23,22 @@ function run(rel) {
   });
 }
 
+// 精简脚本是 Python（Pillow 链路的一部分）；Windows 用 python，其余用 python3，
+// 也允许用 PYTHON 环境变量指定解释器，保证 Linux / macOS 都能跑。
+function runPy(rel) {
+  const py = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  return execFileSync(py, [path.join(ROOT, rel)], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+}
+
 const steps = [
   ['重建矢量美术', 'preview/art.js'],
+  // art.js 会重建 art.wxss 与 theme-*.generated.wxss，必须在构建预览前
+  // 重新做一次无损精简，否则主包体积会回弹、产物与源文件不一致。
+  ['精简运行时样式（无损）', 'preview/optimize-runtime.py'],
   ['构建浏览器预览', 'preview/build.js'],
   ['工程体积守卫（2MB 上限）', 'tests/size-guard.js'],
   ['静态校验', 'tests/static.js'],
@@ -48,7 +62,8 @@ let failed = 0;
 steps.forEach(function (step) {
   const label = step[0];
   try {
-    const out = run(step[1]).trim().split('\n');
+    const out = (step[1].endsWith('.py') ? runPy(step[1]) : run(step[1]))
+      .trim().split('\n');
     const summary = out[out.length - 1] || '';
     console.log('PASS  ' + label + (summary ? '  · ' + summary : ''));
   } catch (e) {

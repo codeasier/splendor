@@ -1,10 +1,8 @@
-<!-- 璀璨宝石 · 横屏 2.5D 实体牌桌
-     逻辑舞台 1080×560，按窗口等比缩放；所有数字、状态由 buildViewModel 实时驱动。
-     绘制层级：桌布 → 接触投影 → 纸叠/筹码侧壁 → 卡面/筹码顶面 → 数字图标 → 选中轮廓 → 弹层。 -->
+
 <view class="viewport theme-{{themeId}}" catchtouchmove="noop">
   <view class="stage" style="transform:rotate({{stageRotate}}deg) scale({{stageScale}});">
 
-    <!-- ========== 场景层：酒红绒布、柔和光斑、边缘暗化、实体木框 ========== -->
+    
     <view class="felt"></view>
     <view class="felt-grain"></view>
     <view class="felt-light"></view>
@@ -21,25 +19,22 @@
     <view wx:if="{{themeFallback}}" class="theme-fallback"><text>当前客户端暂不支持房间主题，已使用皇家商会显示</text></view>
     <view wx:if="{{toast}}" class="stage-toast"><text>{{toast}}</text></view>
 
-    <!-- ========== 牌桌图层：仅在 screen === 'game' 时渲染 ========== -->
+    
     <view wx:if="{{screen === 'game'}}" class="board-layer">
 
-    <!-- 观战标识：常驻左上，明确告知「你没有操作权」，
-         避免玩家误以为自己卡住或掉线。 -->
+    
     <view wx:if="{{spectating}}" class="spectate-badge">
       <text class="spectate-badge-dot">●</text>
       <text>观战中 · 只读</text>
     </view>
 
-    <!-- ========== 组件：多席位状态条 / 紧凑回合提示 / 右上入口 ==========
-         顶栏高度全部让给对手卡：回合标题从 23px 大标题收成 15px 紧凑提示，
-         中央只保留「行动中是谁 + 轮次 + 计时 + 上一手」四件必要信息。 -->
+    
     <view class="top-bar">
       <view class="seat-strip" style="width:{{rivalStripWidth}}px;">
         <view wx:for="{{rivals}}" wx:key="index"
               class="seat-badge {{item.isCurrent ? 'is-current' : ''}} {{item.isBot ? 'is-bot' : ''}} {{item.empty ? 'is-empty' : ''}}"
               bindtap="onTapPlayer" data-index="{{item.index}}" hover-class="seat-hover">
-          <!-- 第一行：小头像 + 短昵称 + 弱号位 + 醒目声望 -->
+          
           <view class="seat-top">
             <view class="seat-avatar-wrap {{item.frameClass}}">
               <view wx:if="{{item.avatarUrl}}" class="seat-avatar {{item.autoPlay ? 'is-auto' : ''}}">
@@ -49,16 +44,14 @@
                     style="background:radial-gradient(circle at 32% 24%, rgba(255,240,210,.55), {{item.avatarHue}} 52%, rgba(20,10,16,.92) 100%);">
                 <text class="seat-avatar-initial">{{item.initial}}</text>
               </view>
-              <!-- 机器人 / 托管动态徽章：本来就是机器人或玩家开启托管时都在头像框显示动态机器人图标 -->
+              
               <view wx:if="{{item.isBot || item.autoPlay}}" class="robot-badge {{item.autoPlay ? 'is-auto' : 'is-bot'}}">
                 <view class="robot-logo-icon"></view>
               </view>
             </view>
             <text class="seat-no {{item.isCurrent ? 'is-current' : ''}}">{{item.seatNo}}</text>
             <text class="seat-name">{{item.name}}</text>
-            <!-- 预购数：第一行内的正常 flex 项（不做绝对定位）。
-                 绝对定位无论贴右下还是贴右上，都会压到筹码行第 6 格或昵称；
-                 放进流里则自动把昵称挤窄，由昵称的 ellipsis 让位，永不重叠。 -->
+            
             <view class="seat-res" catchtap="onTapPlayer" data-index="{{item.index}}">
               <text class="seat-res-tag">预</text>
               <text class="seat-res-num">{{item.reservedCount}}</text>
@@ -67,9 +60,7 @@
               <text class="seat-score-num">{{item.pointsText}}</text>
             </view>
           </view>
-          <!-- 第二行：五色永久折扣。第 6 槽是空占位——黄金没有永久折扣，
-               但槽位必须留着，否则这一行只有 5 格、下一行 6 格，
-               flex 等分会让两行的格子宽度不同，逐列就对不上了。 -->
+          
           <view class="seat-row">
             <text class="seat-row-tag">折</text>
             <view wx:for="{{item.rows.discRow}}" wx:for-item="cell" wx:key="key"
@@ -78,7 +69,7 @@
             </view>
             <view class="seat-sq is-empty-slot"></view>
           </view>
-          <!-- 第三行：五色持有筹码 + 黄金（第 6 槽），与上行严格同列 -->
+          
           <view class="seat-row">
             <text class="seat-row-tag">筹</text>
             <view wx:for="{{item.rows.tokenRow}}" wx:for-item="cell" wx:key="key"
@@ -86,7 +77,7 @@
               <text>{{cell.numText}}</text>
             </view>
           </view>
-          <!-- 行动中：贴在卡片左外沿的竖排小旗，不占任何数字的位置 -->
+          
           <text wx:if="{{item.turnTag}}" class="seat-turn">{{item.turnTag}}</text>
           <text wx:if="{{item.isFirst}}" class="seat-first">先</text>
         </view>
@@ -105,18 +96,16 @@
           <text wx:if="{{!netNotice && lastMove && !lastMove.sys}}" class="turn-sub is-last"><text class="turn-sub-tag">上一手</text>{{lastMove.text}}</text>
           <text wx:if="{{!netNotice && (!lastMove || lastMove.sys)}}" class="turn-sub">{{logText}}</text>
         </view>
-        <!-- 计时进度条贴在整条底边：不额外占横向空间，也不和标题抢行 -->
+        
         <view wx:if="{{turnClock.on}}" class="turn-clock-track">
           <view class="turn-clock-fill {{turnClock.urgent ? 'is-urgent' : ''}}" style="width:{{turnClock.pct}}%;"></view>
         </view>
       </view>
 
-      <!-- 顶栏右侧留白：避让微信小程序右上角「…」与关闭胶囊按钮；
-           牌桌菜单已移至可拖拽悬浮菜单停靠条（默认右下角安全区）。 -->
+      
     </view>
 
-    <!-- ========== 换手全屏提醒：进入 / 离开自己的回合各一次 ==========
-         只在换手瞬间出现 1.7s，不占常态版面；人机局只在轮到自己时弹。 -->
+    
     <view wx:if="{{turnFlash}}" class="turn-flash is-{{turnFlash.tone}}">
       <view class="turn-flash-veil"></view>
       <view class="turn-flash-band">
@@ -126,7 +115,7 @@
       </view>
     </view>
 
-    <!-- ========== 多贵族挑选：同时满足多张时，由该席位择一 ========== -->
+    
     <view wx:if="{{nobleChoice && nobleChoice.mine}}" class="overlay" catchtap="noop">
       <view class="dialog noble-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -154,9 +143,7 @@
       <text class="noble-waiting-text">◈ {{nobleChoice.seatLabel}} · {{nobleChoice.name}} 正在挑选贵族…</text>
     </view>
 
-    <!-- ========== 组件：本机预留区（左侧空档） ==========
-         预留卡直接就位铺在桌沿，卡面与待购区完全同款；
-         空位保留虚线卡槽，让 3 个预留额度始终可见。 -->
+    
     <view class="reserved-rail">
       <view class="reserved-tag">
         <text class="reserved-tag-ch">预</text>
@@ -187,8 +174,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：三组牌库（上 III 深蓝 / 中 II 赭金 / 下 I 深绿） ==========
-         侧转 + 可见纸叠侧边 + 整叠落地投影；与市场三行严格水平对齐。 -->
+    
     <view class="left-rail">
       <view class="rail-shadow"></view>
       <view wx:for="{{decks}}" wx:key="lv" class="deck-slot deck-lv-{{item.lv}}"
@@ -204,7 +190,7 @@
       <text class="rail-hint">点击牌库 · 盲抽预留</text>
     </view>
 
-    <!-- ========== 组件：中央市场 3 行 × 4 列（上高级 / 下初级） ========== -->
+    
     <view class="board">
       <view wx:for="{{rows}}" wx:for-item="row" wx:for-index="ri" wx:key="lv"
             class="card-row {{row.rowClass}}">
@@ -232,7 +218,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：公共筹码堆 / 贵族肖像 ========== -->
+    
     <view class="right-rail">
       <view class="pile-area">
         <text class="rail-title">宝石筹码 · 点击选取</text>
@@ -279,12 +265,11 @@
       </view>
     </view>
 
-    <!-- ========== 组件：当前玩家工作台（深色皮革 + 三层金属倒角 + 柔和弧缘） ==========
-         三功能区：左＝身份与声望 / 中＝资源（永久折扣 + 持有筹码）/ 右＝本次选择与确认 -->
+    
     <view class="tray {{isMyTurn ? 'is-my-turn' : ''}}">
       <view class="tray-rim"></view>
 
-      <!-- ① 身份区：头像（真实微信头像或主题肖像）+ 号位 + 托管开关 + 声望 + 预留 + 发展卡 -->
+      
       <view class="tray-left">
         <view class="portrait-frame {{meAutoPlay ? 'is-auto' : ''}} {{me.frameClass}}" bindtap="onTapMyPortrait" hover-class="portrait-hover">
           <image wx:if="{{me.avatarUrl}}" class="portrait-img" src="{{me.avatarUrl}}" mode="aspectFill"></image>
@@ -300,7 +285,7 @@
         <view class="id-block">
           <view class="id-head">
             <text class="id-name">{{me.nameText}}</text>
-            <!-- 托管：联机局专用。移出右下动作区，不再挤占主按钮宽度 -->
+            
             <view wx:if="{{canAutoPlay}}" class="btn auto-btn {{meAutoPlay ? 'is-on' : ''}}" bindtap="onToggleAutoPlay">
               {{meAutoPlay ? '收回' : '托管'}}
             </view>
@@ -320,7 +305,7 @@
         </view>
       </view>
 
-      <!-- ② 资源区：上行永久折扣（方形卡）/ 下行持有筹码（圆形），同色逐列对齐 -->
+      
       <view class="tray-vault">
         <view class="vault-head">
           <text class="vault-total-text">我的筹码 <text class="vault-total-num {{me.totalTokens > 10 ? 'is-over' : ''}}">{{me.tokenText}}</text></text>
@@ -345,8 +330,7 @@
               <text class="vault-coin-num">{{item.numText}}</text>
               <text wx:if="{{item.gainShow}}" class="vault-col-delta is-plus">{{item.gainText}}</text>
               <text wx:if="{{item.payShow}}" class="vault-col-delta is-minus">{{item.payText}}</text>
-              <!-- 官方规则允许同色退多枚：角标显示已选枚数，「−」按钮逐枚撤回。
-                   两者与「点筹码加一枚」分开，避免再点同色被误当成撤回。 -->
+              
               <text wx:if="{{needDiscard && item.pickedCount > 0}}" class="vault-picked-badge">−{{item.pickedCount}}</text>
               <view wx:if="{{needDiscard && item.pickedCount > 0}}" class="vault-picked-minus"
                     catchtap="onRemoveDiscardPlan" data-key="{{item.key}}"><text>−</text></view>
@@ -355,7 +339,7 @@
         </view>
       </view>
 
-      <!-- ③ 操作区：固定的待确认摘要 + 唯一主按钮 + 次级清除 -->
+      
       <view class="tray-right {{isMyTurn ? '' : 'is-idle'}}">
         <view class="pick-head">
           <text class="pick-kind">{{pick.kind}}</text>
@@ -385,7 +369,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：3段式桌面动作展演（取出/翻起 → 全员悬停展示 1.2s → 收入工作台/席位） ========== -->
+    
     <view wx:for="{{showcaseList}}" wx:key="seq" class="action-showcase" style="{{item.motionStyle}}">
       <view class="showcase-backdrop"></view>
       <view class="showcase-banner">
@@ -455,9 +439,7 @@
       </view>
     </view>
 
-    <!-- ========== 局内快捷聊天：气泡 / 面板 / 大表情 ==========
-         整层 pointer-events:none，只有面板本体接管点击；
-         气泡与大表情永远不会拦截卡牌、筹码、确认按钮。 -->
+    
     <view class="chat-layer" style="top:{{chatPanelTop}}px;">
       <view wx:if="{{chat.open}}" class="chat-panel" catchtap="noop">
         <view class="chat-panel-head">
@@ -467,17 +449,14 @@
           </view>
           <view class="chat-close" bindtap="onCloseChatPanel"><text>×</text></view>
         </view>
-        <!-- 内容区定高（.chat-body）：快捷语 / 表情 / 选目标三种状态共用同一块高度。
-             原来三态高度各不相同，切换瞬间面板骤缩骤长，手指还停在原位时新条目
-             正好长到指尖下，抬手就误触到别的条目甚至下面的牌桌。 -->
+        
         <view class="chat-body">
-        <!-- 两个 tab 用互斥 wx:if，不用 wx:elif：H5 预览编译器不支持 elif -->
+        
         <view wx:if="{{chat.isText}}" class="chat-grid is-text">
           <view wx:for="{{chat.texts}}" wx:key="id" class="chat-item is-text"
                 bindtap="onSendQuickChat" data-kind="text" data-id="{{item.id}}"><text>{{item.text}}</text></view>
         </view>
-        <!-- 表情分两步：先挑表情（isPick），再挑目标玩家（isTarget）。
-             两个 wx:if 互斥，不用 wx:elif（H5 预览编译器不支持）。 -->
+        
         <view wx:if="{{chat.isEmoji && chat.isPick}}" class="chat-grid is-emoji">
           <view wx:for="{{chat.emojis}}" wx:key="id" class="chat-item is-emoji"
                 bindtap="onSendQuickChat" data-kind="emoji" data-id="{{item.id}}">
@@ -519,8 +498,7 @@
       </view>
     </view>
 
-    <!-- 定向表情：从发送者头像飞到目标头像上，投掷类命中溅开、递送类亮光环。
-         整层 pointer-events:none，动画期间绝不拦牌桌操作。 -->
+    
     <view wx:for="{{chat.projectiles}}" wx:key="id" class="chat-projectile-layer">
       <view class="chat-projectile {{item.isThrow ? 'is-throw' : 'is-gift'}}" style="{{item.motionStyle}}"><text>{{item.icon}}</text></view>
       <view wx:if="{{item.isThrow}}" class="chat-splat" style="{{item.targetStyle}}"><text>啪！</text></view>
@@ -528,13 +506,13 @@
       <text class="chat-projectile-label" style="{{item.targetStyle}}">{{item.fromLabel}} → {{item.toLabel}} · {{item.label}}</text>
     </view>
 
-    <!-- 旧版全屏大表情：节点保留（兼容机器人回应与旧快照），玩家主动发送已改走定向动画 -->
+    
     <view wx:for="{{chat.flyList}}" wx:key="id" class="chat-fly">
       <view class="chat-fly-emoji"><text>{{item.icon}}</text></view>
       <text class="chat-fly-label">{{item.label}}</text>
     </view>
 
-    <!-- ========== 可拖拽悬浮菜单：避开微信右上角胶囊，带明确文字标签 ========== -->
+    
     <view class="game-menu-dock {{menuDirClass}} {{menuOpen ? 'is-open' : ''}}"
           style="left:{{menuX}}px;top:{{menuY}}px;"
           bindtouchstart="onMenuTouchStart" catchtouchmove="onMenuTouchMove"
@@ -582,7 +560,7 @@
       </view>
     </view>
 
-    <!-- ========== 娱乐模式：开局增益选择（本机席位，未选前不可关闭） ========== -->
+    
     <view wx:if="{{buffPick.open}}" class="overlay ent-overlay" catchtap="noop">
       <view class="dialog ent-dialog" catchtap="noop">
         <view class="guild-dialog-head">
@@ -604,7 +582,7 @@
       </view>
     </view>
 
-    <!-- ========== 娱乐模式：主动技能面板 ========== -->
+    
     <view wx:if="{{skill.open}}" class="overlay ent-overlay" bindtap="onCloseSkillPanel">
       <view class="dialog ent-dialog" catchtap="noop">
         <view class="guild-dialog-head">
@@ -612,7 +590,7 @@
           <view class="guild-dialog-close" bindtap="onCloseSkillPanel">×</view>
         </view>
         <text class="ent-dialog-sub">使用技能将消耗整个回合</text>
-        <!-- 第一步：选技能 -->
+        
         <view wx:if="{{!skill.pending}}" class="skill-choices">
           <view wx:for="{{skill.list}}" wx:key="id"
                 class="skill-choice {{item.usable ? '' : 'is-locked'}}"
@@ -624,7 +602,7 @@
             </view>
           </view>
         </view>
-        <!-- 第二步：选目标 -->
+        
         <view wx:if="{{skill.pending}}" class="skill-targets">
           <view wx:for="{{skill.targets}}" wx:key="seat"
                 class="skill-target {{item.selectable ? '' : 'is-disabled'}}"
@@ -636,21 +614,20 @@
       </view>
     </view>
 
-    <!-- ========== 娱乐模式：技能结果战报 ========== -->
+    
     <view wx:if="{{skill.result}}" class="ent-result" bindtap="onDismissSkillResult">
       <text class="ent-result-title">{{skill.result.title}}</text>
       <text class="ent-result-text">{{skill.result.text}}</text>
     </view>
     </view>
-    <!-- ========== /牌桌图层 ========== -->
+    
 
-    <!-- ========== 商会大厅：珠宝橱窗式首屏，主操作与玩法选择分区 ========== -->
+    
     <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen">
       <view class="guild-scenery"></view>
       <view class="guild-scene-shade"></view>
-      <!-- 左下角桌沿 + 筹码堆：纯装饰，遮住商人立绘下半身并托住占位排。
-           参考图里这一层承担遮挡关系，缺了它商人会直接压到「更多玩法」上。 -->
-      <view class="guild-props"></view>
+      
+      <view class="guild-ui-shade"></view>
 
       <view class="guild-header">
         <view class="guild-wordmark">
@@ -660,7 +637,7 @@
         <view class="guild-brand-divider"></view>
         <text class="guild-brand-subtitle">商会大厅</text>
 
-        <!-- 在线人数仅在拿到真实心跳数据后显示数字，首屏不谎报 0。 -->
+        
         <view class="guild-online {{home.onlineReady ? 'is-ready' : 'is-pending'}}">
           <view class="guild-online-dot"></view>
           <text class="guild-online-num">{{home.onlineText}}</text>
@@ -685,9 +662,8 @@
         </view>
       </view>
 
-      <!-- 货币栏：纯视觉占位，项目没有经济系统，数值固定为 0 且不绑任何事件。
-           只有最右侧齿轮是真实入口（对局设置）。 -->
-      <!-- 真机胶囊在右上，货币栏是唯一会被它压住的常驻元素，按 topRightTop 下移避让。 -->
+      
+      
       <view class="guild-currency" style="top:{{topRightTop > 6 ? topRightTop : 6}}px;">
         <view class="guild-currency-cell">
           <view class="guild-icon icon-coin"></view>
@@ -702,12 +678,20 @@
         </view>
       </view>
 
-      <!-- 已开放玩法以大幅场景卡呈现；人机、建房共用一个模式状态。 -->
+      
+      <view class="guild-body">
+      
+      <view class="guild-hero">
+        <view class="guild-hero-person"></view>
+        <view class="guild-hero-contact-shadow"></view>
+        <view class="guild-hero-props"></view>
+      </view>
+
+      
       <view class="guild-modes">
         <view class="guild-modes-head">
           <text class="guild-modes-title">对局模式</text>
-          <!-- 「更多玩法」入口已移到下方占位排的第一格（与参考图一致），
-               这里不再重复放文字链。 -->
+          
         </view>
         <view class="guild-modes-grid">
           <view wx:for="{{home.featuredModes}}" wx:key="key"
@@ -729,9 +713,7 @@
         </view>
       </view>
 
-      <!-- 未开放玩法：参考图里这是**模式区之外**的独立一排，横跨左侧。
-           只做展示，不绑定任何点击事件 —— 数据来自 available:false，
-           引擎没实现规则，绑事件就是假功能。 -->
+      
       <view wx:if="{{home.hasUpcoming}}" class="guild-upcoming">
         <view class="guild-upcoming-more" bindtap="onOpenMoreModes" hover-class="guild-more-hover">
           <view class="guild-upcoming-more-icon"></view>
@@ -786,11 +768,10 @@
           </view>
         </view>
       </view>
+      </view>
 
       <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
-      <!-- 8 格导航：图标序列对齐参考图（主页/卡牌/背包/成就/排行榜/好友/公会/活动）。
-           文字保留项目真实功能名，避免把没实现的页面写成可点入口；
-           末两格是纯展示，不绑任何事件。 -->
+      
       <view class="guild-nav">
         <view class="guild-nav-item nav-home is-current">
           <view class="guild-icon"></view>
@@ -820,7 +801,7 @@
         </view>
       </view>
 
-      <!-- 人数、回合计时与房间号不常驻首页，只在执行相关操作时展开。 -->
+      
       <view wx:if="{{home.dialog}}" class="overlay guild-overlay" bindtap="onCloseHomeDialog">
         <view class="dialog guild-dialog {{home.dialog === 'create' ? 'is-create' : ''}}" catchtap="noop">
           <view class="guild-dialog-head">
@@ -828,7 +809,7 @@
             <view class="guild-dialog-close" bindtap="onCloseHomeDialog">×</view>
           </view>
           <view class="guild-config">
-            <!-- 对局模式：标准 / 娱乐。人机与建房共用，选中后随开局写入 state.mode -->
+            
             <view class="theme-picker mode-picker">
               <view class="theme-picker-head"><text class="theme-picker-label">对局模式</text><text class="theme-picker-note">{{home.modeHint}}</text></view>
               <view class="mode-choices">
@@ -855,7 +836,7 @@
                 </view>
               </view>
             </view>
-            <!-- 快速开始：人数是唯一需要选的东西，点一下直接开局，不再多一次「保存」 -->
+            
             <view wx:if="{{home.dialog === 'quick'}}" class="guild-config-row">
               <text class="guild-config-label">对局人数</text>
               <view class="guild-seat-pick">
@@ -888,8 +869,7 @@
                       bindtap="onSelectTurnLimit" data-value="{{item.value}}">{{item.label}}</view>
               </view>
             </view>
-            <!-- 观战开关：默认关闭。开启后陌生人凭房间号即可看到所有人手牌，
-                 这是隐私决定，不能默认放开。 -->
+            
             <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
               <text class="guild-config-label">允许观战</text>
               <view class="sound-switches">
@@ -905,14 +885,12 @@
               <input class="room-input guild-join-input" type="text" maxlength="6" value="{{home.joinCode}}"
                      placeholder="6 位房间号" bindinput="onJoinCodeInput"></input>
             </view>
-            <!-- 观战入口：与「加入」并列但视觉次要。观战只读，不占席位，
-                 所以牌局开始后也能进（玩家加入则会被拒）。 -->
+            
             <view wx:if="{{home.dialog === 'join'}}" class="spectate-row">
               <text class="spectate-hint">只想看牌？可免席位观战</text>
               <view class="btn btn-ghost spectate-btn" bindtap="onEnterSpectate" hover-class="btn-hover">观战</view>
             </view>
-            <!-- 声音开关：音效与音乐分开控制。玩家常想「关音乐留反馈」，
-                 合成一个总开关会让人只能二选一全关掉。两个开关都持久化。 -->
+            
             <view wx:if="{{home.dialog === 'solo'}}" class="guild-config-row">
               <text class="guild-config-label">声音</text>
               <view class="sound-switches">
@@ -941,7 +919,7 @@
       </view>
     </view>
 
-    <!-- ========== 房间界面：加入人数 / 准备 / 房主开始 ========== -->
+    
     <view wx:if="{{screen === 'room'}}" class="screen-layer room-screen" style="padding-top:{{topRightTop > 14 ? topRightTop : 14}}px;">
       <view class="room-top">
         <view class="room-code-block">
@@ -1021,7 +999,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：卡牌详情（选中卡放大，费用与缺口可辨） ========== -->
+    
     <view wx:if="{{detail}}" class="overlay" bindtap="onCloseDetail">
       <view class="dialog detail-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1055,10 +1033,7 @@
             <text class="detail-note">卡面气泡恒为印刷成本；桌面上绿框＝现有筹码直接可买，金框＝缺口需用黄金补齐。买不起时仍可先预留，并获 1 枚黄金万能筹码。</text>
           </view>
         </view>
-        <!-- 弹层是全屏遮罩（z-index 20），会盖住工作台右下的主按钮。
-             所以「买得起」时必须把购买入口放在弹层里，否则玩家看不到任何可点的动作。
-             买不起时改为次级「预留此卡」（仅桌面卡），并给出缺口原因。
-             两个入口用互斥的 wx:if（不用 wx:elif：H5 预览编译器不支持，会两个都渲染）。 -->
+        
         <view class="dialog-btns">
           <text class="dialog-action-note">{{detail.actionNote}}</text>
           <view wx:if="{{detail.canBuy && detail.canAct}}" class="btn btn-primary" bindtap="onBuyFromDetail">{{detail.buyLabel}}</view>
@@ -1068,7 +1043,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：贵族详情（点击桌面贵族卡放大查看标题与红利进度） ========== -->
+    
     <view wx:if="{{nobleDetail}}" class="overlay" bindtap="onCloseNobleDetail">
       <view class="dialog noble-detail-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1103,7 +1078,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：预留卡列表 ========== -->
+    
     <view wx:if="{{showReserved}}" class="overlay" bindtap="onCloseReserved">
       <view class="dialog reserved-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1136,7 +1111,7 @@
       </view>
     </view>
 
-    <!-- ========== 战绩：总览 + 最近对局 ========== -->
+    
     <view wx:if="{{showRecords && records}}" class="overlay" bindtap="onCloseRecords">
       <view class="dialog records-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1185,7 +1160,7 @@
       </view>
     </view>
 
-    <!-- ========== 规则说明 ========== -->
+    
     <view wx:if="{{showRules}}" class="overlay overlay-top" bindtap="onCloseRules">
       <view class="dialog rules-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1211,15 +1186,14 @@
       </view>
     </view>
 
-    <!-- ========== 终局提示：有人达到 15 声望，但本轮还没走完 ==========
-         这一条必须显眼——否则玩家会在「已经结束了？」和「怎么还在打」之间困惑。 -->
+    
     <view wx:if="{{endNotice}}" class="end-notice">
       <text class="end-notice-tag">终局</text>
       <text class="end-notice-text">{{endNotice.leaderSeat}} 号位 · {{endNotice.leaderName}} 已达 15 声望</text>
       <text class="end-notice-left">{{endNotice.leftText}}</text>
     </view>
 
-    <!-- ========== 联机重开投票：状态随牌局快照同步，所有端看到同一份票 ========== -->
+    
     <view wx:if="{{resetVote && !gameOver}}" class="overlay" catchtap="noop">
       <view class="dialog reset-vote-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1243,14 +1217,14 @@
       </view>
     </view>
 
-    <!-- ========== 结算 ========== -->
+    
     <view wx:if="{{gameOver}}" class="overlay">
       <view class="dialog result-dialog" catchtap="noop">
         <text class="result-crown">✦</text>
         <text class="result-title">{{resultTitle}}</text>
         <text class="result-detail">{{resultDetail}}</text>
 
-        <!-- 排名表：名次 / 玩家 / 声望构成 / 发展卡与贵族 / 五色折扣 + 五色筹码 -->
+        
         <view wx:if="{{resultBoard}}" class="rank-board">
           <view class="rank-row rank-head">
             <text class="rank-col-rank">名次</text>
@@ -1282,7 +1256,7 @@
             </view>
             <view class="rank-col-detail">
               <text class="rank-detail-line">发展卡 {{item.cardCount}} 张（{{item.cardPoints}} 分）· 贵族 {{item.nobleCount}} 张（{{item.noblePoints}} 分）· 筹码 {{item.totalTokens}}/10</text>
-              <!-- 逐色资源：上行折扣（方）、下行筹码（圆），与牌桌同一套视觉语言 -->
+              
               <view class="rank-res">
                 <view class="rank-res-row">
                   <text class="rank-res-tag">折</text>
@@ -1312,7 +1286,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：牌局中的房间信息（邀请 / 席位 / 退出） ========== -->
+    
     <view wx:if="{{showLobby}}" class="overlay overlay-top" bindtap="onCloseLobby">
       <view class="dialog lobby-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1351,7 +1325,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：玩家详情（预留 / 贵族到访 / 红利 / 筹码 / 声望） ========== -->
+    
     <view wx:if="{{playerDetail}}" class="overlay" bindtap="onClosePlayerDetail">
       <view class="dialog player-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1429,7 +1403,7 @@
       </view>
     </view>
 
-    <!-- ========== 组件：玩家资料（合规的头像昵称填写） ========== -->
+    
     <view wx:if="{{showProfile}}" class="overlay" bindtap="onCloseProfile">
       <view class="dialog profile-dialog" catchtap="noop">
         <view class="dialog-head">
@@ -1496,8 +1470,7 @@
       </view>
     </view>
 
-  <!-- 好友弹层：全局层，大厅 / 房间 / 牌桌都能打开。
-       不做成 screen 分支内的节点 —— 三处各放一份必然漏改其中一处（本轮已经踩到）。 -->
+  
   <view wx:if="{{showFriends}}" class="overlay overlay-top" bindtap="onCloseFriends">
     <view class="dialog friends-dialog" catchtap="noop">
       <view class="dialog-head">
@@ -1505,7 +1478,7 @@
         <text class="dialog-sub">{{friendsPanel.count}} 位好友 · {{friendsPanel.onlineCount}} 人在线</text>
       </view>
 
-      <!-- 加好友：按账号 ID 精确查找，不做模糊搜索 -->
+      
       <view class="friends-add">
         <input class="friends-input" value="{{friendsPanel.query}}" placeholder="输入好友的账号 ID"
                placeholder-class="friends-input-ph" bindinput="onFriendQueryInput" />
@@ -1535,7 +1508,7 @@
               <text class="friends-id">· ID {{item.shortId}}</text>
             </view>
           </view>
-          <!-- 邀请：房间里且对方在线才给按钮；否则用文字说明原因，不摆灰按钮 -->
+          
           <view wx:if="{{item.canInvite}}" class="btn btn-primary friends-invite" bindtap="onInviteFriend" data-uid="{{item.uid}}">邀请</view>
           <text wx:if="{{!item.canInvite && !friendsPanel.canInvite}}" class="friends-invite-hint">房间里可邀请</text>
           <text wx:if="{{!item.canInvite && friendsPanel.canInvite}}" class="friends-invite-hint">离线</text>
@@ -1547,7 +1520,7 @@
         </view>
       </view>
 
-      <!-- 自己的账号 ID：好友靠它互加，必须完整可复制 -->
+      
       <view class="friends-myid">
         <text class="friends-myid-label">我的账号 ID</text>
         <text class="friends-myid-value">{{friendsPanel.myId}}</text>
@@ -1560,9 +1533,7 @@
     </view>
   </view>
 
-  <!-- 邀请提醒：舞台级浮层，大厅 / 房间 / 牌桌三屏都可见。
-       曾把这份写在 home-screen 里，进牌桌就收不到提醒；写成两份又必然漏改一处。
-       位置固定，不随屏幕切换，占的是左侧陈列区的空白。 -->
+  
   <view wx:if="{{invitePop}}" class="invite-toast" catchtap="noop">
     <view class="invite-toast-head">
       <view class="invite-toast-dot"></view>
@@ -1575,8 +1546,7 @@
     </view>
   </view>
 
-  <!-- ========== 天梯榜：舞台级全局弹层，大厅 / 房间 / 牌桌 / 结算都能打开 ==========
-       六项指标全部由 utils/leaderboard.js 预先格式化，WXML 不做算术也不拼字符串。 -->
+  
   <view wx:if="{{showLeaderboard && leaderboard}}" class="overlay" bindtap="onCloseLeaderboard">
     <view class="dialog leaderboard-dialog" catchtap="noop">
       <view class="dialog-head">
@@ -1586,8 +1556,7 @@
       <view class="leaderboard-body">
         <view class="leaderboard-meta">
           <text class="leaderboard-source">{{leaderboard.sourceLine}}</text>
-          <!-- 未登录与云不可用是两件事：前者登录即可看到全站，后者只能排查环境。
-               这里给出可操作入口，避免用户误以为是网络故障。 -->
+          
           <view wx:if="{{leaderboard.showLoginHint}}" class="leaderboard-login-hint" bindtap="onOpenProfile" hover-class="lb-hint-hover">
             <text class="lb-hint-text">当前仅显示你本机的战绩。登录微信后可查看全站排名与他人成绩。</text>
             <text class="lb-hint-btn">去登录</text>
@@ -1609,8 +1578,7 @@
             <text class="lb-c-num">回合平均耗时</text>
           </view>
           <view wx:for="{{leaderboard.rows}}" wx:key="uid" class="leaderboard-row {{item.isMe ? 'is-me' : ''}} {{item.isChampion ? 'is-champion' : ''}} {{item.section === 'trial' ? 'is-trial' : ''}}">
-            <!-- 分组标题：正式榜 / 观察期各自独立编号，必须显式标出分界，
-                 否则用户会把观察期第 1 误读成全站第 1。 -->
+            
             <view wx:if="{{item.sectionHead}}" class="lb-section-head is-{{item.section}}">
               <text class="lb-section-title">{{item.sectionHead}}</text>
               <text class="lb-section-sub">{{item.sectionSub}}</text>
@@ -1621,11 +1589,8 @@
               <text class="lb-c-rank-num {{item.isChampion ? 'is-champion' : ''}}">{{item.rankText}}</text>
             </view>
             <view class="lb-c-name">
-              <!-- 冠军头像框：金冠 + 双环 + 流光。结构与普通头像框分开，
-                   避免给非冠军行增加无用的嵌套节点。 -->
-              <!-- 用互斥 wx:if，不用 elif/else 链：本项目已多次踩到
-                   WXML 的 wx:elif / wx:else 在部分编译路径下不互斥，
-                   冠军行会同时渲染出专属框和一个多余的空头像圈。 -->
+              
+              
               <view wx:if="{{item.isChampion}}" class="lb-avatar-crown">
                 <view class="lb-crown-glow"></view>
                 <view class="lb-avatar is-champion {{item.frameClass || ''}}">
@@ -1655,12 +1620,10 @@
           </view>
         </view>
         </view>
-        <!-- 只在确实有滚动余量时提示。必须放在 wrap 外面：
-             放里面时它参与 wrap 的高度分配，会压到公式文字上。 -->
+        
         <view wx:if="{{leaderboard.scrollable}}" class="leaderboard-scroll-hint"><text>▼ 榜单可下滑查看更多</text></view>
         <text class="leaderboard-formula">{{leaderboard.formulaText}}</text>
-        <!-- 准入规则必须写在界面上：否则打了人机局的玩家看到「还差 3 局」
-             会以为成绩没记上，实际是这类对局本就不进榜。 -->
+        
         <text class="leaderboard-rule">入榜条件：仅统计联机对局，且该局真人玩家不少于 2 人；人机对战与单人对局不计入。</text>
         <text class="leaderboard-note">仅使用你主动填写的昵称、头像与对局结果；云端未连接时只展示本机战绩。平台规则以微信官方最新审核规范为准。</text>
       </view>

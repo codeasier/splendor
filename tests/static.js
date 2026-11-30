@@ -261,9 +261,13 @@ if (/over\s*<\s*12/.test(pageJs)) {
 // 抬手误触到别的条目甚至下面的牌桌。
 (function () {
   const wxss = read('pages/index/index.wxss');
+  // 运行时 wxss 由 optimize-runtime.py 无损精简过，选择器与 { 之间可能没有空格，
+  // 用正则取规则块，不能依赖 '.chat-panel {' 这种精确字符串。
+  const panelRule = /\.chat-panel\s*\{([^}]*)\}/.exec(wxss);
+  const panelBody = panelRule ? panelRule[1] : '';
   if (!/\.chat-body\s*\{[^}]*height:\s*\d+px/.test(wxss)) {
     fail('聊天面板缺少定高容器 .chat-body —— 三个 tab 高度不一致会导致切换误触');
-  } else if (!/animation:\s*chatPanelIn/.test(wxss) || /animation:\s*dialogIn/.test(wxss.split('.chat-panel {')[1].split('}')[0] || '')) {
+  } else if (!/animation:\s*chatPanelIn/.test(wxss) || /animation:\s*dialogIn/.test(panelBody)) {
     fail('聊天面板不得再用带位移的 dialogIn —— 入场时元素自己还在移动，抬手会落到邻居上');
   } else {
     ok('聊天面板 · 定高容器 + 无位移入场');
@@ -621,7 +625,7 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   if (!/\.guild-dialog\.is-create\s*\{[^}]*max-height/.test(picker)) {
     fail('创建房间弹层缺少 max-height（内容会撑破 560px 舞台，底部按钮被裁）');
   }
-  if (picker.indexOf('overflow-y: auto') < 0) {
+  if (!/overflow-y:\s*auto/.test(picker)) {
     fail('创建房间弹层主体必须可滚动，否则内容超出时静默丢失');
   }
   // flex 子项必须允许收缩，否则 max-height 形同虚设
@@ -834,9 +838,23 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
     bad('缺少 ' + gen + '，请先跑 preview/build-lobby-inline.py');
   } else {
     const body = read(gen);
-    const inlineCount = (body.match(/url\("data:image\/png;base64,/g) || []).length;
-    if (inlineCount < 36) {
-      bad(gen + ' 只有 ' + inlineCount + ' 处内联 PNG（应 >= 36），产物可能被清空');
+    const inlineCount = (body.match(/data:image\/(png|webp);base64,/g) || []).length;
+    if (inlineCount < 30) {
+      bad(gen + ' 只有 ' + inlineCount + ' 处内联图片（应 >= 30），产物可能被清空');
+    }
+    // 内联的 WebP 必须是 VP8L 无损编码：任务书禁止为省几十 KB 引入
+    // 有损压缩在硬边/透明边缘留下的振铃与杂色。VP8 / VP8X 一律拒绝。
+    const webpRe = /data:image\/webp;base64,([A-Za-z0-9+/=]+)/g;
+    let wm;
+    while ((wm = webpRe.exec(body)) !== null) {
+      const buf = Buffer.from(wm[1], 'base64');
+      if (buf.length < 20 || buf.slice(0, 4).toString() !== 'RIFF'
+          || buf.slice(8, 12).toString() !== 'WEBP') continue;
+      if (buf.slice(12, 16).toString() !== 'VP8L') {
+        bad(gen + ' 含非无损 WebP（chunk=' + buf.slice(12, 16).toString()
+          + '）—— 只允许 VP8L 无损');
+        break;
+      }
     }
     // 模板与产物同步：改了模板却忘了重跑生成脚本，小程序端会拿到旧样式
     const tplPath = path.join(ROOT, 'preview/lobby-pixel.template.wxss');
@@ -857,82 +875,110 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   if (/@import\s+"lobby-pixel\.wxss"/.test(indexWxss)) {
     bad('index.wxss 仍 @import 模板版 lobby-pixel.wxss（小程序端图片会全空）');
   }
+  // v3：内联脚本必须读保持母版分辨率的 lobby2/，不能再读降分辨率的硬化目录
+  const inlineScript = read('preview/build-lobby-inline.py');
+  const srcLine = /SRC\s*=\s*os\.path\.normpath\([^)]*\)/.exec(inlineScript);
+  if (!srcLine || /lobby2-pixel/.test(srcLine[0]) || !/'lobby2'/.test(srcLine[0])) {
+    bad('build-lobby-inline.py 的 SRC 必须指向 lobby2（母版分辨率成品），'
+      + '不能是 lobby2-pixel 降分辨率硬化目录');
+  }
+  // H5 预览外链清单：保证 H5 与小程序看到的是同一批字节
+  const manifestPath = path.join(ROOT, 'preview/h5-assets/manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    bad('缺少 preview/h5-assets/manifest.json，H5 预览会回退到 2MB+ 的内联 base64');
+  } else {
+    const tplSrc = read('preview/lobby-pixel.template.wxss');
+    const keys = (tplSrc.match(/\.\.\/\.\.\/assets\/lobby2\/[^"')]+\.png/g) || []);
+    const uniq = Array.from(new Set(keys));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const missing = uniq.filter(function (k) { return !manifest[k]; });
+    if (missing.length) {
+      bad('H5 外链清单缺 ' + missing.length + ' 项，例如 ' + missing[0]);
+    }
+  }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('大厅素材内联 · 运行时 WXSS 无本地图片 url() / generated 已生成');
+  ok('大厅素材内联 · 无损 PNG/WebP / 链路指向母版目录 / H5 外链清单完整');
 })();
 
-// 7.20 大厅位图必须带统一像素网格，且成品尺寸 == CSS 显示尺寸。
-//      曾经为了省体积把大图做得比显示区小，运行时被插值放大 1.1~1.5x，
-//      硬边像素块全被抹成渐变（「像素风被削弱」）。image-rendering:
-//      pixelated 只在 H5 生效，不能当依赖。现在由 pixelize-lobby.py
-//      把 2px 网格离线烤进 PNG，运行时 1:1 显示。此守卫锁死链路：
-//      inline 读的是硬化目录，且内联 PNG 的 IHDR 尺寸确实等于 CSS 尺寸。
+// 7.20 大厅视觉品质约束（v3）：禁止降分辨率硬化 / 位图文字 / 非等比拉伸 /
+//      过小字号。对应任务书第二、三节与素材包 README「文本与数值由程序渲染」。
+//      v2 曾把大图降到 1/2 逻辑分辨率再放大回 2px 网格、把 21 处文字
+//      烘焙成点阵 PNG、把商人/LOGO/插画宽高比改写 —— 这些做法一律锁死。
 (function () {
   const fails = [];
   function bad(m) { fails.push(m); }
 
-  const inlineScript = read('preview/build-lobby-inline.py');
-  if (!/SRC\s*=\s*os\.path\.normpath\([^)]*'lobby2-pixel'/.test(inlineScript)) {
-    bad('build-lobby-inline.py 的 SRC 必须指向 lobby2-pixel（硬化成品），'
-      + '否则会内联未像素化的原始位图');
+  const tpl = read('preview/lobby-pixel.template.wxss');
+  const mastersPath = path.join(ROOT, 'preview/prepare-lobby-masters.py');
+  const masters = fs.existsSync(mastersPath) ? read('preview/prepare-lobby-masters.py') : '';
+
+  // 1) 文字必须程序渲染：不得引用字标位图，不得大面积 font-size:0 隐藏文字。
+  //    允许 3 处图标占位：LOGO 艺术字、头像首字（用图片头像）、勾选符号。
+  if (/assets\/lobby2\/text\//.test(tpl)) {
+    bad('模板引用了 text/ 字标位图 —— 文字必须程序渲染，禁止烘焙成图片');
   }
-  if (!fs.existsSync(path.join(ROOT, 'preview/pixelize-lobby.py'))) {
-    bad('缺少 preview/pixelize-lobby.py');
+  const hidden = (tpl.match(/font-size:\s*0(?:px)?\s*;/g) || []).length;
+  if (hidden > 3) {
+    bad('模板有 ' + hidden + ' 处 font-size:0，超过允许的 3 处图标占位 —— 静态文字被位图化');
   }
 
-  // 从 generated 里解出每张内联 PNG 的 IHDR 宽高（PNG 头 24 字节，
-  // 宽高分别是 offset 16 / 20 的大端 uint32）。
-  const genPath = path.join(ROOT, 'pages/index/lobby-pixel.generated.wxss');
-  const sizes = new Set();
-  if (fs.existsSync(genPath)) {
-    const body = fs.readFileSync(genPath, 'utf8');
-    const re = /data:image\/png;base64,([A-Za-z0-9+/=]+)/g;
-    let m;
-    while ((m = re.exec(body)) !== null) {
-      const buf = Buffer.from(m[1], 'base64');
-      if (buf.length < 24 || buf.slice(1, 4).toString() !== 'PNG') continue;
-      sizes.add(buf.readUInt32BE(16) + 'x' + buf.readUInt32BE(20));
-    }
-    // 与 preview/lobby-pixel.template.wxss 的显示尺寸一一对应
+  // 2) 分级字体：最小 12px。v2 的 9/10/11px 在舞台 transform 缩放后只剩 6~8px。
+  const sizes = [];
+  const fsRe = /font-size:\s*(\d+)px/g;
+  let fm;
+  while ((fm = fsRe.exec(tpl)) !== null) sizes.push(Number(fm[1]));
+  const tiny = sizes.filter(function (n) { return n > 0 && n < 12; });
+  if (tiny.length) {
+    bad('模板出现小于 12px 的字号：' + tiny.join(',') + 'px —— 文字必须是最清晰的部分');
+  }
+
+  // 3) 禁止非等比拉伸：背景 cover、玩法插画 contain（母版 159x128 / 154x127）。
+  const scenery = /\.guild-scenery\s*\{([^}]*)\}/.exec(tpl);
+  if (!scenery || !/background-size:\s*cover/.test(scenery[1])) {
+    bad('.guild-scenery 必须用 background-size:cover 等比铺放，不能 100% 100% 强拉');
+  }
+  const sceneRule = /\.guild-mode-scene\.is-standard,\s*\.home-screen \.guild-mode-scene\.is-entertainment\s*\{([^}]*)\}/.exec(tpl);
+  if (!sceneRule || !/background-size:\s*contain/.test(sceneRule[1])) {
+    bad('玩法插画必须用 background-size:contain 等比显示，禁止 100% 100% 改写宽高比');
+  }
+
+  // 4) 角色/LOGO 成品尺寸 == CSS 显示尺寸（运行时零插值、宽高比不变）。
+  if (!masters) {
+    bad('缺少 preview/prepare-lobby-masters.py（母版 -> 显示尺寸 1:1 成品）');
+  } else {
     [
-      ['1080x560', '.guild-scenery 背景'],
-      ['253x331', '.home-screen::before 商人立绘'],
-      ['264x132', '.guild-brand-title LOGO'],
-      ['162x146', '.guild-mode-scene 模式插画'],
-    ].forEach(function (pair) {
-      if (!sizes.has(pair[0])) {
-        bad('内联素材里没有 ' + pair[0] + ' 的 PNG（' + pair[1]
-          + '）—— 请先跑 preview/pixelize-lobby.py 再跑 build-lobby-inline.py');
+      ['商人立绘', /'kit\/merchant_full\.png',\s*\(\d+,\s*\d+\),\s*\((\d+),\s*(\d+)\)\)/,
+        /\.guild-hero-person\s*\{([^}]*)\}/],
+      ['LOGO', /'kit\/logo_full\.png',\s*\(\d+,\s*\d+\),\s*\((\d+),\s*(\d+)\)\)/,
+        /\.guild-brand-title\s*\{([^}]*)\}/],
+    ].forEach(function (item) {
+      const target = item[1].exec(masters);
+      const rule = item[2].exec(tpl);
+      if (!target) { bad('prepare-lobby-masters.py 找不到 ' + item[0] + ' 的显示尺寸'); return; }
+      if (!rule) { bad('模板找不到 ' + item[0] + ' 的规则块'); return; }
+      const want = 'width:\\s*' + target[1] + 'px;\\s*height:\\s*' + target[2] + 'px';
+      if (!new RegExp(want).test(rule[1])) {
+        bad(item[0] + ' 的 CSS 尺寸与母版脚本 ' + target[1] + 'x' + target[2]
+          + ' 不一致 —— 运行时会被插值缩放');
       }
     });
   }
 
-  // CSS 显示尺寸若改了，pixelize 的目标表必须同步。
-  // 逐选择器块核对（模板里 264x132 出现两次，全文正则会漏判），
-  // 目标尺寸直接由 pixelize-lobby.py 的 TARGETS 解析，避免两边写死两份数字。
-  const kit = read('preview/pixelize-lobby.py');
-  const tpl = read('preview/lobby-pixel.template.wxss');
-  [
-    ['LOGO', /'kit\/logo_200x114\.png':\s*\((\d+),\s*(\d+)/,
-      /\.home-screen \.guild-brand-title\s*\{([^}]*)\}/],
-    ['商人立绘', /'kit\/merchant_168x220\.png':\s*\((\d+),\s*(\d+)/,
-      /\.home-screen::before\s*\{([^}]*)\}/],
-  ].forEach(function (item) {
-    const label = item[0];
-    const target = item[1].exec(kit);
-    const rule = item[2].exec(tpl);
-    if (!target) { bad('pixelize-lobby.py 里找不到 ' + label + ' 的目标尺寸'); return; }
-    if (!rule) { bad('模板里找不到 ' + label + ' 的规则块'); return; }
-    const want = 'width:\\s*' + target[1] + 'px;\\s*height:\\s*' + target[2] + 'px';
-    if (!new RegExp(want).test(rule[1])) {
-      bad(label + ' 的 CSS 显示尺寸与 pixelize-lobby.py 的 TARGETS '
-        + target[1] + 'x' + target[2] + ' 不一致 —— 两处必须同步修改，否则运行时会被插值放大');
-    }
-  });
+  // 5) 主体必须是 24/41/35 比例网格，不能退回绝对像素坐标逐个贴图。
+  if (!/\.guild-body\s*\{[^}]*display:\s*flex/.test(tpl)
+      || !/flex:\s*24\s+1\s+0/.test(tpl) || !/flex:\s*41\s+1\s+0/.test(tpl)
+      || !/flex:\s*35\s+1\s+0/.test(tpl)) {
+    bad('.guild-body 必须是 24/41/35 弹性比例网格（任务书第七节）');
+  }
+
+  // 6) 运行时精简产物必须保留可读源，避免为了压包丢掉可维护性。
+  if (!fs.existsSync(path.join(ROOT, 'preview/wxss-src/index.wxss'))) {
+    bad('缺少 preview/wxss-src/index.wxss（手写样式的可读源）');
+  }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('像素网格 · 内联素材尺寸 == CSS 显示尺寸 / 链路指向硬化目录');
+  ok('视觉品质 · 程序渲染文字 / 分级字号 / 等比素材 / 24-41-35 网格');
 })();
 
 let qm;
