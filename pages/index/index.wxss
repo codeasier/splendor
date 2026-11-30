@@ -2,9 +2,12 @@
 @import "theme-picker.wxss";
 @import "theme-pixel.generated.wxss";
 @import "theme-immortal.generated.wxss";
-/* 像素港口大厅皮肤必须放在最后：它靠同名选择器覆盖前五个文件的配色，
-   提前引入会被后面的主题样式反覆盖。 */
-@import "lobby-pixel.wxss";
+/* 像素大厅皮肤必须放在最后：它靠同名选择器覆盖前面几份样式的配色，
+   提前引入会被后面的主题样式反覆盖。
+   注意加载的是 generated 版 —— 小程序 WXSS 不支持 url() 引用包内本地
+   图片，大厅素材已由 preview/build-lobby-inline.py 内联成 base64。
+   模板在 preview/lobby-pixel.template.wxss，不要直接 @import 模板。 */
+@import "lobby-pixel.generated.wxss";
 
 /* ==================================================================
  * 璀璨宝石 · 皇家典藏版 2.5D 实体牌桌 (Renaissance Royal Edition)

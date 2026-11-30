@@ -10,14 +10,19 @@
 
 用法： /usr/bin/python3 preview/prepare-lobby-kit.py
 源：  ../tmp/rena/assets/**
-产出：assets/lobby2/kit/**
+产出：../splendor-assets/lobby2/kit/**（工程外，不进小程序包）
+
+⚠️ 本脚本只重建 kit/ 下的成品 PNG。大厅素材在小程序里必须走内联 base64，
+   重建完一定要再跑 preview/build-lobby-inline.py 重新生成
+   pages/index/lobby-pixel.generated.wxss，否则小程序端图片全空。
+   bg/ mode/ ui/ 三个目录的成品来自素材包导出，不由本脚本生成。
 """
 import os
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACK = os.path.normpath(os.path.join(ROOT, '..', 'tmp', 'rena', 'assets'))
-OUT = os.path.join(ROOT, 'assets', 'lobby2', 'kit')
+OUT = os.path.normpath(os.path.join(ROOT, '..', 'splendor-assets', 'lobby2', 'kit'))
 os.makedirs(OUT, exist_ok=True)
 
 

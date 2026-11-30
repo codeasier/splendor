@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 
 function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
@@ -767,7 +768,7 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
 //      绝不能绑事件（和 7.17 同一条原则：点了没反应比不放更糟）。
 (function () {
   const wxml = read('pages/index/index.wxml');
-  const wxss = read('pages/index/lobby-pixel.wxss');
+  const wxss = read('pages/index/lobby-pixel.generated.wxss');
   const fails = [];
   function bad(m) { fails.push(m); }
 
@@ -792,6 +793,67 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
 
   if (fails.length) { fails.forEach(fail); return; }
   ok('底栏 8 格 · 未开放两格零事件 / pointer-events:none');
+})();
+
+// 7.19 大厅素材必须内联成 base64。
+//      小程序 WXSS 的 url() 不接受包内本地图片路径（官方文档 QA：本地资源
+//      图片无法通过 WXSS 获取，只能用网络图 / base64 / image 组件）。
+//      H5 预览的浏览器能解析 ../../assets/...，所以这种错误在预览里完全
+//      看不出来，小程序端却是整屏图片静默丢失。此守卫同时锁死三件事：
+//      运行时 WXSS 无本地路径、generated 产物确实生成、@import 指向它。
+(function () {
+  const fails = [];
+  function bad(m) { fails.push(m); }
+
+  const wxssFiles = fs.readdirSync(path.join(ROOT, 'pages/index'))
+    .filter(function (f) { return /\.wxss$/.test(f); })
+    .map(function (f) { return 'pages/index/' + f; })
+    .concat(['app.wxss']);
+  // 内容限 ASCII 且不含空白：既能匹配真实路径，也不会把中文注释里的
+  // 「url() 不接受…」这类说明文字误判成图片引用。
+  const urlRe = /url\(\s*(["']?)([^\s"')]+)\1\s*\)/g;
+  wxssFiles.forEach(function (rel) {
+    const src = read(rel);
+    let m;
+    while ((m = urlRe.exec(src)) !== null) {
+      const u = m[2];
+      if (/^(data:|https?:\/\/|#)/.test(u)) continue;
+      bad(rel + ' 的 url() 引用了包内本地图片：' + u.slice(0, 80)
+        + ' —— 小程序 WXSS 只接受 base64 / 网络图 / image 组件');
+    }
+  });
+
+  const gen = 'pages/index/lobby-pixel.generated.wxss';
+  if (!fs.existsSync(path.join(ROOT, gen))) {
+    bad('缺少 ' + gen + '，请先跑 preview/build-lobby-inline.py');
+  } else {
+    const body = read(gen);
+    const inlineCount = (body.match(/url\("data:image\/png;base64,/g) || []).length;
+    if (inlineCount < 36) {
+      bad(gen + ' 只有 ' + inlineCount + ' 处内联 PNG（应 >= 36），产物可能被清空');
+    }
+    // 模板与产物同步：改了模板却忘了重跑生成脚本，小程序端会拿到旧样式
+    const tplPath = path.join(ROOT, 'preview/lobby-pixel.template.wxss');
+    if (!fs.existsSync(tplPath)) {
+      bad('缺少模板 preview/lobby-pixel.template.wxss');
+    } else {
+      const sha = crypto.createHash('sha256')
+        .update(fs.readFileSync(tplPath)).digest('hex');
+      if (body.indexOf('模板 SHA256：' + sha) < 0) {
+        bad('模板已改动但 generated 未重建 —— 请跑 preview/build-lobby-inline.py');
+      }
+    }
+  }
+  const indexWxss = read('pages/index/index.wxss');
+  if (!/@import\s+"lobby-pixel\.generated\.wxss"/.test(indexWxss)) {
+    bad('index.wxss 必须 @import 内联版 lobby-pixel.generated.wxss');
+  }
+  if (/@import\s+"lobby-pixel\.wxss"/.test(indexWxss)) {
+    bad('index.wxss 仍 @import 模板版 lobby-pixel.wxss（小程序端图片会全空）');
+  }
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('大厅素材内联 · 运行时 WXSS 无本地图片 url() / generated 已生成');
 })();
 
 let qm;

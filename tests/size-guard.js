@@ -13,17 +13,19 @@
  * 校验：工程内单文件或原生运行文件合计 >2MiB 即失败。
  * 排除 .git / .workbuddy。
  *
- * ⚠️ assets/ 的处理（第七十七轮调整）
+ * ⚠️ assets/ 的处理（第七十七轮调整 / 第八十轮修正）
  * ------------------------------------------------------------------
  * 历史上 assets/ 是「素材中间产物」的落脚点（13MB 总览图、11MB PDF），
- * 一律禁止是对的。但从第七十七轮起，大厅改成像素素材包驱动，
- * **小程序的图片必须放在工程内才能被打包**（微信无法引用工程外文件），
- * 所以 assets/lobby/ 是运行时必需资源，不能一律禁止。
+ * 一律禁止是对的。第七十七轮曾把大厅 PNG 放进工程内、让 WXSS 用
+ * url() 引用 —— 那是错的：小程序 WXSS 不接受包内本地图片路径，
+ * 这些图在小程序端全部静默失效，而 H5 预览的浏览器能解析相对路径，
+ * 所以错误一直没被发现。
  *
- * 判定改为按体积：assets/ 合计超过 ASSETS_LIMIT 才报错。这样既保留
- * 「防止中间产物回流」的原始意图，又允许必要的小图。
- * assets/ 同时计入 runtimeBytes —— 否则加了图片包体仍显示「很空」，
- * 守卫会失去意义。
+ * 现在大厅素材已由 preview/build-lobby-inline.py 内联成 base64，写进
+ * pages/index/lobby-pixel.generated.wxss；成品 PNG 移到工程外的
+ * ../splendor-assets/lobby2/，避免二进制与 base64 双重计费顶破 2MiB。
+ * 工程内 assets/ 不应再出现运行时图片，下面的体积判定与
+ * runtimeBytes 计入逻辑保留，专门用来拦「中间产物回流」。
  *
  * ⚠️ 不排除 node_modules：平台预览编译器直接扫目录树，不读 .gitignore，
  * 也不读 packOptions.ignore。云 SDK 已装进工程，必须让守卫用与预览编译器
@@ -72,7 +74,7 @@ const problems = [];
 oversized.forEach(function (f) {
   problems.push('  - ' + f.rel + '  ' + (f.size / 1024 / 1024).toFixed(1) + 'MB（超过 2MB 上限）');
 });
-// assets/ 不再一律禁止（运行时图片必须留在工程内才能打包），改为体积判定
+// assets/ 不再一律禁止（历史上放过运行时图片），改为体积判定；现在运行时图片已内联，这里只防回流
 if (assetsBytes > ASSETS_LIMIT) {
   problems.push('  - assets/ 合计 ' + (assetsBytes / 1024).toFixed(1) + 'KB，超过 '
     + (ASSETS_LIMIT / 1024) + 'KB 上限（是否把未压缩母版或中间产物放回来了？）');

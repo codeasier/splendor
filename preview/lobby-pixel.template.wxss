@@ -15,7 +15,13 @@
    约束：
    - 所有 bindtap 名称与 WXML 结构不变（只加纯展示节点）。
    - 未实现的入口一律零事件 + pointer-events:none。
-   - 图片全部走相对路径 ../../assets/lobby2/，build.js 会自动换算。
+
+   ⚠️ 本文件是模板，小程序运行时加载的是
+   pages/index/lobby-pixel.generated.wxss。
+   小程序 WXSS 的 url() 不接受包内本地图片路径（只能用网络图、base64
+   或 image 组件），下面这些 ../../assets/lobby2/ 占位路径必须先由
+   preview/build-lobby-inline.py 内联成 data:image/png;base64 才生效。
+   直接 @import 本文件 = 小程序端整屏图片静默丢失（H5 预览却正常）。
    ================================================================== */
 
 /* ---------------- 0. 背景与通用 ---------------- */
