@@ -856,6 +856,79 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('大厅素材内联 · 运行时 WXSS 无本地图片 url() / generated 已生成');
 })();
 
+// 7.20 大厅位图必须带统一像素网格，且成品尺寸 == CSS 显示尺寸。
+//      曾经为了省体积把大图做得比显示区小，运行时被插值放大 1.1~1.5x，
+//      硬边像素块全被抹成渐变（「像素风被削弱」）。image-rendering:
+//      pixelated 只在 H5 生效，不能当依赖。现在由 pixelize-lobby.py
+//      把 2px 网格离线烤进 PNG，运行时 1:1 显示。此守卫锁死链路：
+//      inline 读的是硬化目录，且内联 PNG 的 IHDR 尺寸确实等于 CSS 尺寸。
+(function () {
+  const fails = [];
+  function bad(m) { fails.push(m); }
+
+  const inlineScript = read('preview/build-lobby-inline.py');
+  if (!/SRC\s*=\s*os\.path\.normpath\([^)]*'lobby2-pixel'/.test(inlineScript)) {
+    bad('build-lobby-inline.py 的 SRC 必须指向 lobby2-pixel（硬化成品），'
+      + '否则会内联未像素化的原始位图');
+  }
+  if (!fs.existsSync(path.join(ROOT, 'preview/pixelize-lobby.py'))) {
+    bad('缺少 preview/pixelize-lobby.py');
+  }
+
+  // 从 generated 里解出每张内联 PNG 的 IHDR 宽高（PNG 头 24 字节，
+  // 宽高分别是 offset 16 / 20 的大端 uint32）。
+  const genPath = path.join(ROOT, 'pages/index/lobby-pixel.generated.wxss');
+  const sizes = new Set();
+  if (fs.existsSync(genPath)) {
+    const body = fs.readFileSync(genPath, 'utf8');
+    const re = /data:image\/png;base64,([A-Za-z0-9+/=]+)/g;
+    let m;
+    while ((m = re.exec(body)) !== null) {
+      const buf = Buffer.from(m[1], 'base64');
+      if (buf.length < 24 || buf.slice(1, 4).toString() !== 'PNG') continue;
+      sizes.add(buf.readUInt32BE(16) + 'x' + buf.readUInt32BE(20));
+    }
+    // 与 preview/lobby-pixel.template.wxss 的显示尺寸一一对应
+    [
+      ['1080x560', '.guild-scenery 背景'],
+      ['253x331', '.home-screen::before 商人立绘'],
+      ['264x132', '.guild-brand-title LOGO'],
+      ['162x146', '.guild-mode-scene 模式插画'],
+    ].forEach(function (pair) {
+      if (!sizes.has(pair[0])) {
+        bad('内联素材里没有 ' + pair[0] + ' 的 PNG（' + pair[1]
+          + '）—— 请先跑 preview/pixelize-lobby.py 再跑 build-lobby-inline.py');
+      }
+    });
+  }
+
+  // CSS 显示尺寸若改了，pixelize 的目标表必须同步。
+  // 逐选择器块核对（模板里 264x132 出现两次，全文正则会漏判），
+  // 目标尺寸直接由 pixelize-lobby.py 的 TARGETS 解析，避免两边写死两份数字。
+  const kit = read('preview/pixelize-lobby.py');
+  const tpl = read('preview/lobby-pixel.template.wxss');
+  [
+    ['LOGO', /'kit\/logo_200x114\.png':\s*\((\d+),\s*(\d+)/,
+      /\.home-screen \.guild-brand-title\s*\{([^}]*)\}/],
+    ['商人立绘', /'kit\/merchant_168x220\.png':\s*\((\d+),\s*(\d+)/,
+      /\.home-screen::before\s*\{([^}]*)\}/],
+  ].forEach(function (item) {
+    const label = item[0];
+    const target = item[1].exec(kit);
+    const rule = item[2].exec(tpl);
+    if (!target) { bad('pixelize-lobby.py 里找不到 ' + label + ' 的目标尺寸'); return; }
+    if (!rule) { bad('模板里找不到 ' + label + ' 的规则块'); return; }
+    const want = 'width:\\s*' + target[1] + 'px;\\s*height:\\s*' + target[2] + 'px';
+    if (!new RegExp(want).test(rule[1])) {
+      bad(label + ' 的 CSS 显示尺寸与 pixelize-lobby.py 的 TARGETS '
+        + target[1] + 'x' + target[2] + ' 不一致 —— 两处必须同步修改，否则运行时会被插值放大');
+    }
+  });
+
+  if (fails.length) { fails.forEach(fail); return; }
+  ok('像素网格 · 内联素材尺寸 == CSS 显示尺寸 / 链路指向硬化目录');
+})();
+
 let qm;
 while ((qm = reqRe.exec(pageJs)) !== null) {
   const target = path.join(ROOT, 'pages/index', qm[1]);

@@ -13,9 +13,13 @@ H5 预览（浏览器能解析相对路径）看起来完全正常，但小程�
 
 产物与来源
 ------------------------------------------------------------------
-  模板 : preview/lobby-pixel.template.wxss   （人写的样式，url 用占位路径）
-  PNG  : ../splendor-assets/lobby2/**       （工程外，不进小程序包）
-  产出 : pages/index/lobby-pixel.generated.wxss（入库、进包）
+  模板 : preview/lobby-pixel.template.wxss        （人写的样式，url 用占位路径）
+  原始 : ../splendor-assets/lobby2/**            （prepare-lobby-kit.py 的产出）
+  PNG  : ../splendor-assets/lobby2-pixel/**      （pixelize-lobby.py 硬化后的成品，本脚本读这里）
+  产出 : pages/index/lobby-pixel.generated.wxss  （入库、进包）
+
+  ⚠️ 顺序：prepare-lobby-kit.py -> pixelize-lobby.py -> 本脚本 -> preview/build.js。
+     直接内联 lobby2/ 原始成品会丢掉统一像素网格，小程序端会被插值放大成糊图。
 
 PNG 保留在工程外有两个原因：一是编译器会扫描工程目录，二进制与 base64
 同时存在会被双重计费，直接顶破 2MiB 主包上限；二是它们只是可再生的
@@ -37,7 +41,7 @@ import sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.normpath(os.path.join(ROOT, '..', 'splendor-assets', 'lobby2'))
+SRC = os.path.normpath(os.path.join(ROOT, '..', 'splendor-assets', 'lobby2-pixel'))
 TEMPLATE = os.path.join(ROOT, 'preview', 'lobby-pixel.template.wxss')
 OUT = os.path.join(ROOT, 'pages', 'index', 'lobby-pixel.generated.wxss')
 

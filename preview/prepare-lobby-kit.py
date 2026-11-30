@@ -12,9 +12,10 @@
 源：  ../tmp/rena/assets/**
 产出：../splendor-assets/lobby2/kit/**（工程外，不进小程序包）
 
-⚠️ 本脚本只重建 kit/ 下的成品 PNG。大厅素材在小程序里必须走内联 base64，
-   重建完一定要再跑 preview/build-lobby-inline.py 重新生成
-   pages/index/lobby-pixel.generated.wxss，否则小程序端图片全空。
+⚠️ 本脚本只重建 kit/ 下的成品 PNG。完整链路（顺序不能乱）：
+     prepare-lobby-kit.py -> pixelize-lobby.py -> build-lobby-inline.py
+     -> node preview/build.js
+   少了 pixelize 会丢掉统一像素网格，少了 inline 小程序端图片全空。
    bg/ mode/ ui/ 三个目录的成品来自素材包导出，不由本脚本生成。
 """
 import os
