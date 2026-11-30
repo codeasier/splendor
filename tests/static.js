@@ -61,12 +61,6 @@ else ok('WXML 标签闭合平衡');
 // transform:scale() 缩放，按 1080px 逻辑坐标 1:1 渲染，手机屏宽 844px，
 // 弹窗右边直接出屏（2026-11-10 好友弹窗事故）。标签仍然「平衡」，上面的
 // 检查抓不到，必须单独断言结构。
-//
-// ⚠️ v6 例外：大厅层（home-screen）是**刻意**移出 .stage 的。
-// 它不再用 1080px 逻辑坐标，而是 width/height:100% 铺满真实视口，
-// 由 clamp() 令牌跟随视口调尺寸。它出屏的条件本来就不成立，
-// 但必须同时满足「确实是 100% 铺满」且「不引用 stageScale」，
-// 下面这段单独校验，避免这个例外被滥用成「随便移出去」。
 (function () {
   const tagRe2 = /<\/?view\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
   const stack2 = [];
@@ -107,17 +101,10 @@ else ok('WXML 标签闭合平衡');
     }
     depths.push({ cls: (dm2[1].match(/class="([^"]*)"/) || [])[1], depth: d });
   }
-  // v6：大厅层是唯一允许位于 .stage 之外的屏幕层，前提是它真的铺满视口。
-  const V6_VIEWPORT_LAYERS = ['screen-layer home-screen'];
-  const out = depths.filter(function (x) {
-    if (x.depth >= 2) return false;
-    const cls = x.cls || '';
-    const exempt = V6_VIEWPORT_LAYERS.some(function (k) { return cls.indexOf(k) >= 0; });
-    return !exempt;
-  });
+  const out = depths.filter(function (x) { return x.depth < 2; });
   if (stray.length) fail('WXML 舞台结构异常: ' + stray.join('; '));
   else if (out.length) fail('有屏幕层/弹层掉出 .stage（不再随舞台缩放，会 1:1 出屏）: ' + out.map(function (x) { return x.cls; }).join(', '));
-  else ok('WXML 舞台完整包住屏幕层与弹层 (' + depths.length + ' 个，大厅为视口级豁免)');
+  else ok('WXML 舞台完整包住屏幕层与弹层 (' + depths.length + ' 个)');
 })();
 
 // 3.2 新增 utils 模块必须同时注册进 H5 预览编译器：只改页面 require 而漏了
@@ -857,14 +844,8 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   // 内容限 ASCII 且不含空白：既能匹配真实路径，也不会把中文注释里的
   // 「url() 不接受…」这类说明文字误判成图片引用。
   const urlRe = /url\(\s*(["']?)([^\s"')]+)\1\s*\)/g;
-  // 但注释里出现的 ASCII 文件名仍会被误判（实测：generated 头部保留了
-  // 说明 9-slice 为何失败的注释，里面写了 url(panel_parchment.png)）。
-  // 正确做法是先剥掉注释再扫描，而不是放宽正则放过真引用。
-  function stripCssComments(s) {
-    return s.replace(/\/\*[\s\S]*?\*\//g, '');
-  }
   wxssFiles.forEach(function (rel) {
-    const src = stripCssComments(read(rel));
+    const src = read(rel);
     let m;
     while ((m = urlRe.exec(src)) !== null) {
       const u = m[2];
@@ -1022,185 +1003,104 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   ok('视觉品质 · 程序渲染文字 / 分级字号 / 等比素材 / 24-41-35 网格');
 })();
 
-// 7.21 第三轮视觉精修与渲染质量治理（v6）。
-//      与 v4 那版的关键差别：不再锁「固定 1080×560 舞台里的像素值」，
-//      改为锁「组件已经简化 + 大厅已经真正响应式」这两件本轮的核心不变式。
-//      上一轮 7.21 把「颜色数 >=12 / 金带绳纹 >=12 次」当质量指标，
-//      方向是错的 —— v6 任务书明确要求删掉重复花纹，装饰密度不是质量。
+// 7.21 第二轮 UI 精修（v4）：封闭卡片 / 三区 / 实体按钮 / 字体层级。
+//      对应任务书 P0、P1。每一条都针对上一轮实测出来的具体缺陷，
+//      防止后续重排又把卡片改回「空心框 + 悬浮铭牌」。
 (function () {
   const fails = [];
   function bad(m) { fails.push(m); }
   const tpl = read('preview/lobby-pixel.template.wxss');
-  const wxml = read('preview/wxss-src/index.wxml');
   const kitPath = path.join(ROOT, 'preview/prepare-lobby-v4-kit.py');
   const kit = fs.existsSync(kitPath) ? read('preview/prepare-lobby-v4-kit.py') : '';
 
-  // ---- P0-1/P0-2 组件简化：单层外框，不许残留重复花纹 ----
+  // 1) P0-1 卡片封闭：不透明卡框 + 插画 65~72% + 无悬浮铭牌
   if (!/card_solid_186x300\.png/.test(tpl) || !/card_solid_selected_186x300\.png/.test(tpl)) {
-    bad('模式卡必须使用封闭羊皮纸卡框（card_solid_*）');
+    bad('模式卡必须使用重制的封闭羊皮纸卡框（card_solid_*）');
   }
   if (/nameplate_166x52\.png/.test(tpl)) {
-    bad('不得再用悬浮小铭牌当文字底板');
+    bad('仍在用悬浮小铭牌当文字底板 —— 标题与描述应共享整块羊皮纸');
   }
-  // 外框上不得画连续绳纹：素材脚本里 guilloche 只允许出现在
-  // 明确标注「已停用」的注释中，不允许在 draw_frame 里被调用。
-  const frameBody = /def draw_frame\([\s\S]*?\n    return im/.exec(kit);
-  if (!frameBody) {
-    bad('素材脚本缺少 draw_frame 实现');
+  if (!/--art-ratio:\s*68%/.test(tpl)) bad('插画区比例令牌必须为 68%（任务书 65~72%）');
+  const artRule = /\.guild-mode-art\s*\{([^}]*)\}/.exec(tpl);
+  if (!artRule || !/height:\s*var\(--art-ratio,\s*68%\)/.test(artRule[1])) {
+    bad('.guild-mode-art 高度必须引用 --art-ratio（68%）');
+  }
+  // 68% 必须相对整张卡，而不是被 padding 缩水后的 content box。
+  // 实测：chip padding:14px 时插画只占外框 61.7%，低于任务书 65% 下限。
+  const chipRule = /\.guild-mode-chip\s*\{([^}]*)\}/.exec(tpl);
+  if (!chipRule || !/padding:\s*0/.test(chipRule[1])) {
+    bad('.guild-mode-chip 必须 padding:0，否则插画占比会缩水到 61.7%');
+  }
+  if (!/margin:\s*20px 20px 0/.test(artRule[1])) {
+    bad('.guild-mode-art 必须与卡框 20px 古金边框对齐（margin:20px 20px 0）');
+  }
+  // v5 实测教训：上一轮的深色 velvet 底 + inset 2px 金线把卡片切成
+  // 「深色块 + 独立浅色标题框」，正是任务书禁止的悬浮小矩形感。
+  if (/background-(color|image)\s*:/.test(artRule[1]) || /box-shadow/.test(artRule[1])) {
+    bad('.guild-mode-art 不得再用 CSS 背景色/背景图/inset 阴影伪造画框，画框应由像素素材提供');
+  }
+  const copyRule = /\.guild-mode-copy\s*\{([^}]*)\}/.exec(tpl);
+  if (!copyRule || /background-image/.test(copyRule[1])) {
+    bad('.guild-mode-copy 不得再挂独立背景图（应共用卡框的羊皮纸底板）');
+  }
+  if (/\.guild-mode-copy::before/.test(tpl)) {
+    bad('标题区不得有 ::before 顶部金线，它会把标题区读成悬浮小矩形文字框');
+  }
+  if (!kit) {
+    bad('缺少 preview/prepare-lobby-v4-kit.py（重制卡框/按钮/图标的生成脚本）');
   } else {
-    if (/guilloche_h\(|guilloche_v\(/.test(frameBody[0])) {
-      bad('draw_frame 里仍在画连续绳纹 —— v6 要求单层干净外框，这是「装饰重复」的根因');
+    if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
+      bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
     }
-    if (/fleur\(d, cx, cy/.test(frameBody[0]) === false) {
-      bad('draw_frame 必须保留四角克制雕花');
+    // 卡框不能退回「几层纯色矩形」：必须有真实雕花 + 绳纹并像素级验收。
+    if (!/def fleur\(/.test(kit) || !/def guilloche_h\(/.test(kit)) {
+      bad('素材脚本必须实现鸢尾花角饰与菱形绳纹（不能只画多层直角色块）');
     }
-  }
-  // 卡片插画区不得再预画深色底板（那层红色就是「插画外部多余底板边缘」）
-  if (/d\.rectangle\(\[rim, rim, w - rim - 1, ab\], fill=VELVET_D\)/.test(kit)) {
-    bad('卡框素材仍在插画区预画深色底板 —— 插画应直接填充，不再套红色容器');
-  }
-  // 按钮不得有金色滚边 / 铆钉 / 顶部绳纹
-  const btnBody = /def draw_button\([\s\S]*?\n    return im/.exec(kit);
-  if (!btnBody) {
-    bad('素材脚本缺少 draw_button 实现');
-  } else {
-    if (/guilloche_h\(/.test(btnBody[0])) {
-      bad('按钮仍在画顶部连续花纹 —— v6 要求按钮质感来自光影而非密集装饰');
-    }
-    if (/rx \+ 1, ry \+ 1/.test(btnBody[0])) {
-      bad('按钮仍在画四角铆钉（次级按钮上会挤成异常重复小点）');
-    }
-  }
-  // 插画不得再补金色花纹与描边
-  const artBody = /def extend_art\([\s\S]*?\n    save\(out, rel\)/.exec(kit);
-  if (artBody && /guilloche_h\(|outline=GOLD_D/.test(artBody[0])) {
-    bad('竖版插画仍在上下补金色花纹/描边 —— 任务书要求删除插画上下重复花纹');
-  }
-  // 素材脚本里的变量名是 transitions（打印时标为 frameNoise），
-  // 断言「外框金属带不得有高频花纹」必须用 <= 8。
-  if (!/assert transitions <= 8/.test(kit)) {
-    bad('素材脚本必须像素级验收「外框无高频花纹」（transitions <= 8）');
-  }
-  if (!/center\[3\] == 255 and bottom\[3\] == 255/.test(kit)) {
-    bad('素材脚本必须逐像素验收卡框中心/底部 alpha=255（防透明空洞回归）');
-  }
-  // 插画比例落到任务书 68~75%
-  const artPct = /--art-ratio:\s*(\d+)%/.exec(tpl);
-  if (!artPct || +artPct[1] < 68 || +artPct[1] > 75) {
-    bad('插画区比例必须落在 68%~75%（当前 ' + (artPct ? artPct[1] + '%' : '缺失') + '）');
-  }
-
-  // ---- P0-3 响应式：大厅必须脱离固定 1080×560 舞台 ----
-  // 这是本轮最重要的架构不变式：一旦有人把 home 层塞回 .stage，
-  // 844×390 就会重新被 scale(0.696) 整体缩小 —— 留边 + 字号偏小同时复发。
-  const homeIdx = wxml.indexOf('screen-layer home-screen');
-  const stageOpen = wxml.indexOf('class="stage"');
-  if (homeIdx < 0 || stageOpen < 0) {
-    bad('WXML 结构异常：找不到 home 层或 stage 层');
-  } else {
-    // home 必须在 stage 之前出现（即与 stage 平级，位于 .viewport 下）
-    if (homeIdx > stageOpen) {
-      bad('大厅层被放回了固定 1080×560 舞台内 —— 小屏会被整体 scale 缩小，必须与 .stage 平级');
-    }
-    // 且 home 块内不得出现 stage 变量
-    const homeBlock = wxml.slice(homeIdx, stageOpen > homeIdx ? stageOpen : homeIdx + 20000);
-    if (/stageScale|stageRotate/.test(homeBlock)) {
-      bad('大厅层仍依赖 stageScale/stageRotate —— 说明它仍在被舞台整体缩放');
-    }
-  }
-  // .home-screen 有多段规则：设计令牌块 + 铺满视口的覆盖块。
-  // 后者必须用 .home-screen.screen-layer 双类名（0,2,0），
-  // 否则会被基础 index.wxss 的 .screen-layer{width:1080px} 压过。
-  const fullRule = /\.home-screen\.screen-layer\s*\{([\s\S]*?)\n\}/.exec(tpl);
-  if (!fullRule) {
-    bad('缺少 .home-screen.screen-layer 覆盖规则（必须用双类名提高优先级，'
-      + '否则基础 .screen-layer 的 1080×560 会压过它）');
-  } else {
-    const body = fullRule[1];
-    // 必须用「最后生效的那条」判断：只要块内还残留固定 1080px/560px，
-    // 就可能把它重新钉回固定舞台（故意破坏验证曾漏检过这一点）。
-    // 正则要排除 min-width / max-width，否则会抓到 "min-width: 0"。
-    const lastW = (body.match(/(?:^|[\s;{])width:\s*([^;]+);/g) || []).pop() || '';
-    const lastH = (body.match(/(?:^|[\s;{])height:\s*([^;]+);/g) || []).pop() || '';
-    if (/1080px|560px/.test(body)) {
-      bad('大厅层不得再出现固定 1080px/560px —— 它必须铺满真实视口');
-    }
-    if (!/100%/.test(lastW) || !/100%/.test(lastH)) {
-      bad('.home-screen 最终生效的 width/height 必须是 100%（实际 '
-        + lastW.trim() + ' / ' + lastH.trim() + '）');
-    }
-  }
-  if (!/background-size:\s*cover/.test(tpl)) {
-    bad('场景背景必须 cover 等比铺满（允许裁切，不许拉伸）');
-  }
-  // 尺寸与字号必须随视口分档，而不是钉死一套值。
-  // v6 实测：用 clamp(.., vh, ..) 会因 H5 预览 #frame 的 100vh 基准与
-  // 真实渲染面不一致，把整列算高约 76px、把导航顶出屏幕，所以改用
-  // @media(min-height) 分档的 px 阶梯 —— 同样是「跟随视口」，且不再出错。
-  ['--btn-main-h', '--btn-sub-h', '--nav-h', '--header-h', '--fs-mode', '--fs-nav'].forEach(function (k) {
-    const re = new RegExp(k.replace(/-/g, '\\-') + ':\\s*([^;]+);');
-    if (!re.test(tpl)) bad('缺少设计令牌 ' + k);
-  });
-  const heightSteps = (tpl.match(/@media \(min-height:\s*\d+px\)/g) || []).length;
-  if (heightSteps < 2) {
-    bad('必须有 >=2 档 @media (min-height) 视口高度分档（当前 ' + heightSteps + ' 档），'
-      + '否则小屏与大屏只能共用一套尺寸');
-  }
-  // 反向约束：不许再用 vh 驱动高度令牌（会把导航顶出屏幕）
-  if (/--(?:btn-main-h|btn-sub-h|nav-h|header-h):\s*clamp\([^)]*vh/.test(tpl)) {
-    bad('高度令牌不得用 vh 计算 —— 实测会让整列超出视口 76px、导航被顶出屏幕');
-  }
-  // 小屏必须收窄商人栏，把空间让给交互区
-  if (!/max-width:\s*900px/.test(tpl)) {
-    bad('必须有小屏断点收窄商人栏（任务书 P0-3：装饰层不得挤压交互区）');
-  }
-  // 导航不得再靠 118px 写死宽度硬撑。模板里前后有两段 .guild-nav-item
-  // 规则（旧的写死版 + v6 的 flex 覆盖版），检查「最后生效的那一段」。
-  {
-    const re = /\.home-screen \.guild-nav-item\s*\{([^}]*)\}/g;
-    let last = null, m;
-    while ((m = re.exec(tpl)) !== null) last = m[1];
-    if (!last) {
-      bad('缺少 .guild-nav-item 规则');
-    } else if (/min-width:\s*118px/.test(last) || !/flex:\s*1 1 0/.test(last)) {
-      bad('导航项生效规则必须 flex:1 1 0 均分，不能写死 118px 依赖横滚');
+    if (!/transitions >= 12/.test(kit)) {
+      bad('素材脚本必须逐像素验收金带绳纹（y=13 明暗交替 >=12 次）');
     }
   }
 
-  // ---- P1 字体层级：靠字号/字重区分，不靠描边 ----
-  if (!/font-weight:\s*700/.test(tpl)) bad('缺少 700 字重层级');
-  // 禁止多重 text-shadow 撑可读性。注意不能按逗号计数——
-  // rgba(90,18,13,.9) 里的逗号会被误判成多层阴影。
-  // 正确做法：把括号内的逗号先抹掉，再数顶层逗号。
-  {
-    const shadows = tpl.match(/text-shadow:[^;}]+/g) || [];
-    const multi = shadows.filter(function (s) {
-      const flat = s.replace(/rgba?\([^)]*\)/g, 'C').replace(/hsla?\([^)]*\)/g, 'C');
-      return (flat.match(/,/g) || []).length > 0;
-    });
-    if (multi.length) {
-      bad('存在 ' + multi.length + ' 处多重 text-shadow：' + multi[0].slice(0, 60));
-    }
+  // 2) P0-2 三区：Logo 独立顶部区、卡片与面板同基线、占位排退出
+  if (!/--header-h:\s*152px/.test(tpl) || !/flex:\s*0\s+0\s+152px/.test(tpl)) {
+    bad('顶部品牌区必须 152px，保证 Logo 不压到玩法卡片');
   }
-  // 最小字号不得低于 12px
-  const sizes = (tpl.match(/font-size:\s*(\d+)px/g) || [])
-    .map(function (s) { return +s.replace(/[^0-9]/g, ''); });
-  const tiny = sizes.filter(function (n) { return n < 12; });
-  if (tiny.length) bad('存在 ' + tiny.length + ' 处小于 12px 的字号：' + tiny.join(','));
+  if (!/\.guild-body\s*\{[^}]*margin-top:\s*12px/.test(tpl)) {
+    bad('中部主体必须有明确上间距，Logo 不能与卡片紧贴');
+  }
+  if (!/--nav-h:\s*62px/.test(tpl)) bad('底部导航区高度令牌缺失');
+  if (!/\.guild-upcoming\s*\{\s*display:\s*none/.test(tpl)) {
+    bad('未开放玩法占位排必须彻底退出大厅布局');
+  }
 
-  // ---- 组件必须仍然存在且四态齐全 ----
-  ['btn_red_pressed_328x62.png', 'btn_blue_pressed_160x44.png',
-   'btn_green_pressed_160x44.png', 'count_v4_selected_82x40.png',
-   'nav_selected_140x50.png'].forEach(function (f) {
+  // 3) P1 PixelButton：四态 + 图标文字整体居中 + 主按钮最大
+  ['btn_red_pressed_328x62.png', 'btn_blue_160x44.png', 'btn_green_160x44.png',
+   'count_v4_selected_82x40.png', 'nav_selected_140x50.png'].forEach(function (f) {
     if (tpl.indexOf(f) < 0) bad('缺少按钮/选择器状态素材引用：' + f);
   });
+  if (!/guild-quick-pressed/.test(tpl) || !/is-disabled/.test(tpl)) {
+    bad('PixelButton 必须同时具备按下态与禁用态');
+  }
+  if (!/--btn-main-h:\s*62px/.test(tpl) || !/--btn-sub-h:\s*44px/.test(tpl)) {
+    bad('主按钮必须高于次级按钮（62px / 44px 尺寸体系）');
+  }
   const arrow = /\.guild-quick-arrow\s*\{([^}]*)\}/.exec(tpl);
-  if (arrow && /position:\s*absolute/.test(arrow[1])) {
-    bad('主按钮图标不得绝对定位贴左，应与文字整体居中');
+  if (!arrow || /position:\s*absolute/.test(arrow[1])) {
+    bad('主按钮图标不得绝对定位贴在左侧，应与文字整体居中');
+  }
+
+  // 4) 字体层级：玩法名 22/700、主按钮 20/700，不靠描边撑可读性
+  const nameRule = /\.guild-mode-name\s*\{([^}]*)\}/.exec(tpl);
+  if (!nameRule || !/font-size:\s*22px/.test(nameRule[1]) || !/font-weight:\s*700/.test(nameRule[1])) {
+    bad('玩法名称必须 22px / 700（本轮要求加大加粗）');
+  }
+  const quickRule = /\.guild-quick-title\s*\{([^}]*)\}/.exec(tpl);
+  if (!quickRule || !/font-size:\s*20px/.test(quickRule[1]) || !/font-weight:\s*700/.test(quickRule[1])) {
+    bad('主按钮文字必须 20px / 700');
   }
 
   if (fails.length) { fails.forEach(fail); return; }
-  ok('v6 治理 · 单层组件 / 无重复花纹 / 大厅真响应式 / 字号视口驱动 / 四态齐全');
+  ok('v4 精修 · 封闭卡片 / 68% 插画 / 三区布局 / 四态按钮 / 字体层级');
 })();
 
 let qm;

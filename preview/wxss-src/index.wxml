@@ -2,317 +2,6 @@
      逻辑舞台 1080×560，按窗口等比缩放；所有数字、状态由 buildViewModel 实时驱动。
      绘制层级：桌布 → 接触投影 → 纸叠/筹码侧壁 → 卡面/筹码顶面 → 数字图标 → 选中轮廓 → 弹层。 -->
 <view class="viewport theme-{{themeId}}" catchtouchmove="noop">
-    <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen">
-      <view class="guild-scenery"></view>
-      <view class="guild-scene-shade"></view>
-      <!-- 只压暗 UI 组件后方，不做全屏压暗；远景与商人保持原有亮度。 -->
-      <view class="guild-ui-shade"></view>
-
-      <view class="guild-header">
-        <view class="guild-wordmark">
-          <view class="guild-brand-gem gem-icon gem-green"></view>
-          <text class="guild-brand-title">璀璨宝石</text>
-        </view>
-        <view class="guild-brand-divider"></view>
-        <text class="guild-brand-subtitle">商会大厅</text>
-
-        <!-- 在线人数仅在拿到真实心跳数据后显示数字，首屏不谎报 0。 -->
-        <view class="guild-online {{home.onlineReady ? 'is-ready' : 'is-pending'}}">
-          <view class="guild-online-dot"></view>
-          <text class="guild-online-num">{{home.onlineText}}</text>
-          <text class="guild-online-label">人在线</text>
-        </view>
-
-        <view class="guild-profile" bindtap="onOpenProfile" hover-class="guild-pressed">
-          <view class="guild-avatar-frame {{home.frameClass}}">
-            <view wx:if="{{home.avatarUrl}}" class="guild-avatar">
-              <image class="guild-avatar-img" src="{{home.avatarUrl}}" mode="aspectFill"></image>
-            </view>
-            <view wx:else class="guild-avatar"
-                  style="background:radial-gradient(circle at 32% 24%, rgba(255,240,210,.55), {{home.avatarHue}} 52%, rgba(20,10,16,.92) 100%);">
-              <text class="guild-avatar-initial">{{home.initial}}</text>
-            </view>
-          </view>
-          <view class="guild-player-text">
-            <text class="guild-player-name">{{home.nickname}}</text>
-            <text class="guild-player-rank">{{home.rankTitle}}</text>
-          </view>
-          <text class="guild-profile-arrow">›</text>
-        </view>
-      </view>
-
-      <!-- 货币栏：纯视觉占位，项目没有经济系统，数值固定为 0 且不绑任何事件。
-           只有最右侧齿轮是真实入口（对局设置）。 -->
-      <!-- 真机胶囊在右上，货币栏是唯一会被它压住的常驻元素，按 topRightTop 下移避让。 -->
-      <view class="guild-currency" style="top:{{topRightTop > 6 ? topRightTop : 6}}px;">
-        <view class="guild-currency-cell">
-          <view class="guild-icon icon-coin"></view>
-          <text class="guild-currency-num">0</text>
-        </view>
-        <view class="guild-currency-cell">
-          <view class="guild-icon icon-gem"></view>
-          <text class="guild-currency-num">0</text>
-        </view>
-        <view class="guild-currency-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-currency-settings-hover">
-          <view class="guild-icon icon-settings"></view>
-        </view>
-      </view>
-
-      <!-- 主体网格：左 24% 场景 / 中 41% 玩法卡 / 右 35% 开局面板。
-           用 grid 而非绝对像素坐标，区块随舞台比例联动，不再逐个贴图。 -->
-      <view class="guild-body">
-      <!-- LobbyScene：远景在 .guild-scenery；这里是人物层 + 接触阴影 + 前景道具层。
-           人物用母版原始宽高比（401x296），底部锚定，由桌面/珠宝箱遮住下半身。 -->
-      <view class="guild-hero">
-        <view class="guild-hero-person"></view>
-        <view class="guild-hero-contact-shadow"></view>
-        <view class="guild-hero-props"></view>
-      </view>
-
-      <!-- 已开放玩法以大幅场景卡呈现；人机、建房共用一个模式状态。 -->
-      <view class="guild-modes">
-        <view class="guild-modes-head">
-          <text class="guild-modes-title">对局模式</text>
-          <!-- 「更多玩法」入口已移到下方占位排的第一格（与参考图一致），
-               这里不再重复放文字链。 -->
-        </view>
-        <view class="guild-modes-grid">
-          <view wx:for="{{home.featuredModes}}" wx:key="key"
-                class="guild-mode-chip {{item.artClass}} {{item.active ? 'is-active' : ''}}"
-                bindtap="onSelectMode" data-key="{{item.key}}" hover-class="guild-mode-hover">
-            <view class="guild-mode-art {{item.artClass}}">
-              <view class="guild-mode-scene {{item.artClass}}"></view>
-              <view class="guild-mode-art-shade"></view>
-              <view wx:if="{{item.active}}" class="guild-mode-check"><text>✓</text></view>
-            </view>
-            <view class="guild-mode-copy">
-              <text class="guild-mode-name">{{item.name}}</text>
-              <view class="guild-mode-ornament">
-                <view class="guild-mode-line"></view><text>◇</text><view class="guild-mode-line"></view>
-              </view>
-              <text class="guild-mode-tagline">{{item.tagline}}</text>
-            </view>
-          </view>
-        </view>
-      </view>
-
-      <!-- 未开放玩法已收进「更多玩法」弹窗（见下方 guild-more-overlay），
-           不再占用中部主体空间；卡片因此获得完整高度与稳定留白。 -->
-
-      <view class="guild-panel">
-        <view class="guild-panel-head">
-          <view class="guild-detail-crest">
-            <view class="guild-detail-crest-inner gem-icon {{home.activeModeGem}}"></view>
-          </view>
-          <view class="guild-panel-heading">
-            <text class="guild-panel-overline">经典对局</text>
-            <text class="guild-panel-title {{home.activeModeGem}}">{{home.activeModeName}}</text>
-          </view>
-        </view>
-        <view class="guild-detail-rule"><view class="guild-detail-line"></view><text>◇</text><view class="guild-detail-line"></view></view>
-        <text class="guild-panel-subtitle">{{home.modeHint}}</text>
-        <view class="guild-config-row">
-          <text class="guild-config-label">对局人数</text>
-          <view class="guild-count-pick">
-            <view wx:for="{{home.soloCounts}}" wx:key="n"
-                  class="guild-count-option {{item.active ? 'is-active' : ''}}"
-                  bindtap="onSelectSoloCount" data-n="{{item.n}}">
-              <text>{{item.label}}</text>
-            </view>
-          </view>
-        </view>
-        <view class="guild-quick" bindtap="onQuickStart" hover-class="guild-quick-pressed">
-          <view class="guild-quick-copy">
-            <view class="guild-quick-arrow"><text>▶</text></view>
-            <text class="guild-quick-title">开始人机对局</text>
-            <text class="guild-quick-sub">快速开始 · 人机对战 · 可选 2–4 人</text>
-          </view>
-        </view>
-        <view class="guild-room-actions">
-          <view class="guild-action action-create" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
-            <view class="guild-icon guild-icon-table"></view>
-            <text>创建房间</text>
-          </view>
-          <view class="guild-action action-join" bindtap="onOpenHomeDialog" data-kind="join" hover-class="guild-action-pressed">
-            <view class="guild-icon guild-icon-door"></view>
-            <text>加入房间</text>
-          </view>
-        </view>
-      </view>
-      </view><!-- /guild-body -->
-
-      <!-- 更多玩法：未开放模式收纳到二级弹层，释放中部主体空间。
-           条目数据仍来自 MODES 的 available:false，零事件绑定、
-           pointer-events:none；只做如实说明，不制造假入口。 -->
-      <view wx:if="{{home.moreOpen}}" class="guild-more-overlay" bindtap="onCloseMoreModes">
-        <view class="guild-more-dialog" catchtap="noop">
-          <view class="guild-more-head">
-            <text class="guild-more-title">更多玩法</text>
-            <view class="guild-more-close" bindtap="onCloseMoreModes">×</view>
-          </view>
-          <text class="guild-more-note">以下玩法正在筹备中，规则引擎尚未实现，暂不开放。</text>
-          <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-more-item">
-            <view class="guild-more-lock"></view>
-            <view class="guild-more-copy">
-              <text class="guild-more-name">{{item.name}}</text>
-              <text class="guild-more-desc">{{item.desc}}</text>
-            </view>
-            <text class="guild-more-tag">敬请期待</text>
-          </view>
-        </view>
-      </view>
-
-      <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
-      <!-- 7 格导航：图标统一 64x64 画布 / 30px 显示尺寸，语义逐项修正
-           （战绩=卷轴 / 规则=书籍 / 设置=齿轮）。原「公会 / 活动」两个
-           零事件展示格合并成「更多玩法」真入口，减少无效元素；
-           每格 min-width 118px，小屏横向滚动而不是压缩文字与热区。 -->
-      <view class="guild-nav">
-        <view class="guild-nav-item nav-home is-current">
-          <view class="guild-icon"></view>
-          <text>主页</text>
-        </view>
-        <view class="guild-nav-item nav-records" bindtap="onOpenRecords" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>对局战绩</text>
-        </view>
-        <view class="guild-nav-item nav-rules" bindtap="onShowRules" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>游戏规则</text>
-        </view>
-        <view class="guild-nav-item nav-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>对局设置</text>
-        </view>
-        <view class="guild-nav-item nav-ranking" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>天梯榜</text>
-        </view>
-        <view class="guild-nav-item nav-friends" bindtap="onOpenFriends" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>好友</text>
-          <view wx:if="{{friendsPanel.onlineCount > 0}}" class="guild-nav-badge">{{friendsPanel.onlineCount}}</view>
-        </view>
-        <view class="guild-nav-item nav-more" bindtap="onOpenMoreModes" hover-class="guild-nav-hover">
-          <view class="guild-icon"></view><text>更多玩法</text>
-        </view>
-      </view>
-
-      <!-- 人数、回合计时与房间号不常驻首页，只在执行相关操作时展开。 -->
-      <view wx:if="{{home.dialog}}" class="overlay guild-overlay" bindtap="onCloseHomeDialog">
-        <view class="dialog guild-dialog {{home.dialog === 'create' ? 'is-create' : ''}}" catchtap="noop">
-          <view class="guild-dialog-head">
-            <text class="dialog-title">{{home.dialog === 'solo' ? '人机对战设置' : (home.dialog === 'quick' ? '选择对局人数' : (home.dialog === 'create' ? '创建房间' : '加入房间'))}}</text>
-            <view class="guild-dialog-close" bindtap="onCloseHomeDialog">×</view>
-          </view>
-          <view class="guild-config">
-            <!-- 对局模式：标准 / 娱乐。人机与建房共用，选中后随开局写入 state.mode -->
-            <view class="theme-picker mode-picker">
-              <view class="theme-picker-head"><text class="theme-picker-label">对局模式</text><text class="theme-picker-note">{{home.modeHint}}</text></view>
-              <view class="mode-choices">
-                <view wx:for="{{home.modes}}" wx:key="key"
-                      class="mode-choice {{item.active ? 'is-active' : ''}} {{item.available ? '' : 'is-locked'}}"
-                      bindtap="onSelectMode" data-key="{{item.key}}" hover-class="theme-choice-hover">
-                  <text class="mode-choice-name">{{item.name}}</text>
-                  <view class="mode-choice-sub">
-                    <text class="mode-choice-tag">{{item.tag}}</text>
-                    <text class="mode-choice-desc">{{item.desc}}</text>
-                  </view>
-                </view>
-              </view>
-            </view>
-            <view wx:if="{{home.dialog === 'create'}}" class="theme-picker">
-              <view class="theme-picker-head"><text class="theme-picker-label">房间主题</text><text class="theme-picker-note">房主选择 · 全桌共享</text></view>
-              <view class="theme-choices">
-                <view wx:for="{{home.themes}}" wx:key="id"
-                      class="theme-choice {{item.active ? 'is-active' : ''}}"
-                      bindtap="onSelectRoomTheme" data-id="{{item.id}}" hover-class="theme-choice-hover">
-                  <view class="theme-choice-thumb theme-thumb-{{item.id}}"></view>
-                  <view class="theme-choice-copy"><text class="theme-choice-tag">{{item.tag}}</text><text class="theme-choice-name">{{item.name}}</text><text class="theme-choice-desc">{{item.description}}</text></view>
-                  <text wx:if="{{item.active}}" class="theme-choice-check">已选</text>
-                </view>
-              </view>
-            </view>
-            <!-- 快速开始：人数是唯一需要选的东西，点一下直接开局，不再多一次「保存」 -->
-            <view wx:if="{{home.dialog === 'quick'}}" class="guild-config-row">
-              <text class="guild-config-label">对局人数</text>
-              <view class="guild-seat-pick">
-                <view wx:for="{{home.soloCounts}}" wx:key="n"
-                      class="seat-pick {{item.active ? 'is-active' : ''}}" bindtap="onPickSoloSeats" data-n="{{item.n}}">
-                  <text class="seat-pick-num">{{item.n}}</text>
-                  <text class="seat-pick-label">人</text>
-                  <text class="seat-pick-desc">{{item.n === 2 ? '1 名对手' : (item.n === 3 ? '2 名对手' : '3 名对手')}}</text>
-                </view>
-              </view>
-            </view>
-            <view wx:if="{{home.dialog === 'solo'}}" class="guild-config-row">
-              <text class="guild-config-label">对局人数</text>
-              <view class="guild-config-options">
-                <view wx:for="{{home.soloCounts}}" wx:key="n" class="count-chip {{item.active ? 'is-active' : ''}}"
-                      bindtap="onSelectSoloCount" data-n="{{item.n}}">{{item.label}}</view>
-              </view>
-            </view>
-            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
-              <text class="guild-config-label">对局人数</text>
-              <view class="guild-config-options">
-                <view wx:for="{{home.roomCounts}}" wx:key="n" class="count-chip {{item.active ? 'is-active' : ''}}"
-                      bindtap="onSelectRoomCount" data-n="{{item.n}}">{{item.label}}</view>
-              </view>
-            </view>
-            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
-              <text class="guild-config-label">回合计时</text>
-              <view class="guild-config-options">
-                <view wx:for="{{home.turnLimits}}" wx:key="value" class="timer-chip {{item.active ? 'is-active' : ''}}"
-                      bindtap="onSelectTurnLimit" data-value="{{item.value}}">{{item.label}}</view>
-              </view>
-            </view>
-            <!-- 观战开关：默认关闭。开启后陌生人凭房间号即可看到所有人手牌，
-                 这是隐私决定，不能默认放开。 -->
-            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
-              <text class="guild-config-label">允许观战</text>
-              <view class="sound-switches">
-                <view class="sound-switch {{home.allowSpectate ? 'is-on' : 'is-off'}}"
-                      bindtap="onToggleAllowSpectate" hover-class="sound-switch-hover">
-                  <text class="sound-switch-icon">{{home.allowSpectate ? '👁' : '🚫'}}</text>
-                  <text class="sound-switch-label">{{home.allowSpectate ? '开启' : '关闭'}}</text>
-                </view>
-              </view>
-            </view>
-            <view wx:if="{{home.dialog === 'join'}}" class="guild-config-row">
-              <text class="guild-config-label">房间号</text>
-              <input class="room-input guild-join-input" type="text" maxlength="6" value="{{home.joinCode}}"
-                     placeholder="6 位房间号" bindinput="onJoinCodeInput"></input>
-            </view>
-            <!-- 观战入口：与「加入」并列但视觉次要。观战只读，不占席位，
-                 所以牌局开始后也能进（玩家加入则会被拒）。 -->
-            <view wx:if="{{home.dialog === 'join'}}" class="spectate-row">
-              <text class="spectate-hint">只想看牌？可免席位观战</text>
-              <view class="btn btn-ghost spectate-btn" bindtap="onEnterSpectate" hover-class="btn-hover">观战</view>
-            </view>
-            <!-- 声音开关：音效与音乐分开控制。玩家常想「关音乐留反馈」，
-                 合成一个总开关会让人只能二选一全关掉。两个开关都持久化。 -->
-            <view wx:if="{{home.dialog === 'solo'}}" class="guild-config-row">
-              <text class="guild-config-label">声音</text>
-              <view class="sound-switches">
-                <view class="sound-switch {{home.sfxOn ? 'is-on' : 'is-off'}}"
-                      bindtap="onToggleSfx" hover-class="sound-switch-hover">
-                  <text class="sound-switch-icon">{{home.sfxOn ? '🔊' : '🔇'}}</text>
-                  <text class="sound-switch-label">音效</text>
-                </view>
-                <view class="sound-switch {{home.bgmOn ? 'is-on' : 'is-off'}}"
-                      bindtap="onToggleBgm" hover-class="sound-switch-hover">
-                  <text class="sound-switch-icon">{{home.bgmOn ? '🎵' : '🎵'}}</text>
-                  <text class="sound-switch-label">音乐</text>
-                </view>
-              </view>
-            </view>
-            <text wx:if="{{home.dialog !== 'solo' && home.dialog !== 'quick' && home.cloudHint}}" class="guild-config-note">{{home.cloudHint}}</text>
-            <text wx:if="{{home.notice}}" class="home-notice">{{home.notice}}</text>
-          </view>
-          <view class="dialog-btns">
-            <view class="btn" bindtap="onCloseHomeDialog">取消</view>
-            <view wx:if="{{home.dialog === 'solo'}}" class="btn btn-primary" bindtap="onSaveHomeSettings">保存设置</view>
-            <view wx:if="{{home.dialog === 'create'}}" class="btn btn-primary" bindtap="onCreateRoom">创建房间</view>
-            <view wx:if="{{home.dialog === 'join'}}" class="btn btn-primary" bindtap="onJoinFromHome">加入房间</view>
-          </view>
-        </view>
-      </view>
-    </view>
   <view class="stage" style="transform:rotate({{stageRotate}}deg) scale({{stageScale}});">
 
     <!-- ========== 场景层：酒红绒布、柔和光斑、边缘暗化、实体木框 ========== -->
@@ -956,6 +645,317 @@
     <!-- ========== /牌桌图层 ========== -->
 
     <!-- ========== 商会大厅：珠宝橱窗式首屏，主操作与玩法选择分区 ========== -->
+    <view wx:if="{{screen === 'home'}}" class="screen-layer home-screen">
+      <view class="guild-scenery"></view>
+      <view class="guild-scene-shade"></view>
+      <!-- 只压暗 UI 组件后方，不做全屏压暗；远景与商人保持原有亮度。 -->
+      <view class="guild-ui-shade"></view>
+
+      <view class="guild-header">
+        <view class="guild-wordmark">
+          <view class="guild-brand-gem gem-icon gem-green"></view>
+          <text class="guild-brand-title">璀璨宝石</text>
+        </view>
+        <view class="guild-brand-divider"></view>
+        <text class="guild-brand-subtitle">商会大厅</text>
+
+        <!-- 在线人数仅在拿到真实心跳数据后显示数字，首屏不谎报 0。 -->
+        <view class="guild-online {{home.onlineReady ? 'is-ready' : 'is-pending'}}">
+          <view class="guild-online-dot"></view>
+          <text class="guild-online-num">{{home.onlineText}}</text>
+          <text class="guild-online-label">人在线</text>
+        </view>
+
+        <view class="guild-profile" bindtap="onOpenProfile" hover-class="guild-pressed">
+          <view class="guild-avatar-frame {{home.frameClass}}">
+            <view wx:if="{{home.avatarUrl}}" class="guild-avatar">
+              <image class="guild-avatar-img" src="{{home.avatarUrl}}" mode="aspectFill"></image>
+            </view>
+            <view wx:else class="guild-avatar"
+                  style="background:radial-gradient(circle at 32% 24%, rgba(255,240,210,.55), {{home.avatarHue}} 52%, rgba(20,10,16,.92) 100%);">
+              <text class="guild-avatar-initial">{{home.initial}}</text>
+            </view>
+          </view>
+          <view class="guild-player-text">
+            <text class="guild-player-name">{{home.nickname}}</text>
+            <text class="guild-player-rank">{{home.rankTitle}}</text>
+          </view>
+          <text class="guild-profile-arrow">›</text>
+        </view>
+      </view>
+
+      <!-- 货币栏：纯视觉占位，项目没有经济系统，数值固定为 0 且不绑任何事件。
+           只有最右侧齿轮是真实入口（对局设置）。 -->
+      <!-- 真机胶囊在右上，货币栏是唯一会被它压住的常驻元素，按 topRightTop 下移避让。 -->
+      <view class="guild-currency" style="top:{{topRightTop > 6 ? topRightTop : 6}}px;">
+        <view class="guild-currency-cell">
+          <view class="guild-icon icon-coin"></view>
+          <text class="guild-currency-num">0</text>
+        </view>
+        <view class="guild-currency-cell">
+          <view class="guild-icon icon-gem"></view>
+          <text class="guild-currency-num">0</text>
+        </view>
+        <view class="guild-currency-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-currency-settings-hover">
+          <view class="guild-icon icon-settings"></view>
+        </view>
+      </view>
+
+      <!-- 主体网格：左 24% 场景 / 中 41% 玩法卡 / 右 35% 开局面板。
+           用 grid 而非绝对像素坐标，区块随舞台比例联动，不再逐个贴图。 -->
+      <view class="guild-body">
+      <!-- LobbyScene：远景在 .guild-scenery；这里是人物层 + 接触阴影 + 前景道具层。
+           人物用母版原始宽高比（401x296），底部锚定，由桌面/珠宝箱遮住下半身。 -->
+      <view class="guild-hero">
+        <view class="guild-hero-person"></view>
+        <view class="guild-hero-contact-shadow"></view>
+        <view class="guild-hero-props"></view>
+      </view>
+
+      <!-- 已开放玩法以大幅场景卡呈现；人机、建房共用一个模式状态。 -->
+      <view class="guild-modes">
+        <view class="guild-modes-head">
+          <text class="guild-modes-title">对局模式</text>
+          <!-- 「更多玩法」入口已移到下方占位排的第一格（与参考图一致），
+               这里不再重复放文字链。 -->
+        </view>
+        <view class="guild-modes-grid">
+          <view wx:for="{{home.featuredModes}}" wx:key="key"
+                class="guild-mode-chip {{item.artClass}} {{item.active ? 'is-active' : ''}}"
+                bindtap="onSelectMode" data-key="{{item.key}}" hover-class="guild-mode-hover">
+            <view class="guild-mode-art {{item.artClass}}">
+              <view class="guild-mode-scene {{item.artClass}}"></view>
+              <view class="guild-mode-art-shade"></view>
+              <view wx:if="{{item.active}}" class="guild-mode-check"><text>✓</text></view>
+            </view>
+            <view class="guild-mode-copy">
+              <text class="guild-mode-name">{{item.name}}</text>
+              <view class="guild-mode-ornament">
+                <view class="guild-mode-line"></view><text>◇</text><view class="guild-mode-line"></view>
+              </view>
+              <text class="guild-mode-tagline">{{item.tagline}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 未开放玩法已收进「更多玩法」弹窗（见下方 guild-more-overlay），
+           不再占用中部主体空间；卡片因此获得完整高度与稳定留白。 -->
+
+      <view class="guild-panel">
+        <view class="guild-panel-head">
+          <view class="guild-detail-crest">
+            <view class="guild-detail-crest-inner gem-icon {{home.activeModeGem}}"></view>
+          </view>
+          <view class="guild-panel-heading">
+            <text class="guild-panel-overline">经典对局</text>
+            <text class="guild-panel-title {{home.activeModeGem}}">{{home.activeModeName}}</text>
+          </view>
+        </view>
+        <view class="guild-detail-rule"><view class="guild-detail-line"></view><text>◇</text><view class="guild-detail-line"></view></view>
+        <text class="guild-panel-subtitle">{{home.modeHint}}</text>
+        <view class="guild-config-row">
+          <text class="guild-config-label">对局人数</text>
+          <view class="guild-count-pick">
+            <view wx:for="{{home.soloCounts}}" wx:key="n"
+                  class="guild-count-option {{item.active ? 'is-active' : ''}}"
+                  bindtap="onSelectSoloCount" data-n="{{item.n}}">
+              <text>{{item.label}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="guild-quick" bindtap="onQuickStart" hover-class="guild-quick-pressed">
+          <view class="guild-quick-copy">
+            <view class="guild-quick-arrow"><text>▶</text></view>
+            <text class="guild-quick-title">开始人机对局</text>
+            <text class="guild-quick-sub">快速开始 · 人机对战 · 可选 2–4 人</text>
+          </view>
+        </view>
+        <view class="guild-room-actions">
+          <view class="guild-action action-create" bindtap="onOpenHomeDialog" data-kind="create" hover-class="guild-action-pressed">
+            <view class="guild-icon guild-icon-table"></view>
+            <text>创建房间</text>
+          </view>
+          <view class="guild-action action-join" bindtap="onOpenHomeDialog" data-kind="join" hover-class="guild-action-pressed">
+            <view class="guild-icon guild-icon-door"></view>
+            <text>加入房间</text>
+          </view>
+        </view>
+      </view>
+      </view><!-- /guild-body -->
+
+      <!-- 更多玩法：未开放模式收纳到二级弹层，释放中部主体空间。
+           条目数据仍来自 MODES 的 available:false，零事件绑定、
+           pointer-events:none；只做如实说明，不制造假入口。 -->
+      <view wx:if="{{home.moreOpen}}" class="guild-more-overlay" bindtap="onCloseMoreModes">
+        <view class="guild-more-dialog" catchtap="noop">
+          <view class="guild-more-head">
+            <text class="guild-more-title">更多玩法</text>
+            <view class="guild-more-close" bindtap="onCloseMoreModes">×</view>
+          </view>
+          <text class="guild-more-note">以下玩法正在筹备中，规则引擎尚未实现，暂不开放。</text>
+          <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-more-item">
+            <view class="guild-more-lock"></view>
+            <view class="guild-more-copy">
+              <text class="guild-more-name">{{item.name}}</text>
+              <text class="guild-more-desc">{{item.desc}}</text>
+            </view>
+            <text class="guild-more-tag">敬请期待</text>
+          </view>
+        </view>
+      </view>
+
+      <text wx:if="{{home.notice && !home.dialog}}" class="guild-notice">{{home.notice}}</text>
+      <!-- 7 格导航：图标统一 64x64 画布 / 30px 显示尺寸，语义逐项修正
+           （战绩=卷轴 / 规则=书籍 / 设置=齿轮）。原「公会 / 活动」两个
+           零事件展示格合并成「更多玩法」真入口，减少无效元素；
+           每格 min-width 118px，小屏横向滚动而不是压缩文字与热区。 -->
+      <view class="guild-nav">
+        <view class="guild-nav-item nav-home is-current">
+          <view class="guild-icon"></view>
+          <text>主页</text>
+        </view>
+        <view class="guild-nav-item nav-records" bindtap="onOpenRecords" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>对局战绩</text>
+        </view>
+        <view class="guild-nav-item nav-rules" bindtap="onShowRules" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>游戏规则</text>
+        </view>
+        <view class="guild-nav-item nav-settings" bindtap="onOpenHomeDialog" data-kind="solo" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>对局设置</text>
+        </view>
+        <view class="guild-nav-item nav-ranking" bindtap="onOpenLeaderboard" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>天梯榜</text>
+        </view>
+        <view class="guild-nav-item nav-friends" bindtap="onOpenFriends" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>好友</text>
+          <view wx:if="{{friendsPanel.onlineCount > 0}}" class="guild-nav-badge">{{friendsPanel.onlineCount}}</view>
+        </view>
+        <view class="guild-nav-item nav-more" bindtap="onOpenMoreModes" hover-class="guild-nav-hover">
+          <view class="guild-icon"></view><text>更多玩法</text>
+        </view>
+      </view>
+
+      <!-- 人数、回合计时与房间号不常驻首页，只在执行相关操作时展开。 -->
+      <view wx:if="{{home.dialog}}" class="overlay guild-overlay" bindtap="onCloseHomeDialog">
+        <view class="dialog guild-dialog {{home.dialog === 'create' ? 'is-create' : ''}}" catchtap="noop">
+          <view class="guild-dialog-head">
+            <text class="dialog-title">{{home.dialog === 'solo' ? '人机对战设置' : (home.dialog === 'quick' ? '选择对局人数' : (home.dialog === 'create' ? '创建房间' : '加入房间'))}}</text>
+            <view class="guild-dialog-close" bindtap="onCloseHomeDialog">×</view>
+          </view>
+          <view class="guild-config">
+            <!-- 对局模式：标准 / 娱乐。人机与建房共用，选中后随开局写入 state.mode -->
+            <view class="theme-picker mode-picker">
+              <view class="theme-picker-head"><text class="theme-picker-label">对局模式</text><text class="theme-picker-note">{{home.modeHint}}</text></view>
+              <view class="mode-choices">
+                <view wx:for="{{home.modes}}" wx:key="key"
+                      class="mode-choice {{item.active ? 'is-active' : ''}} {{item.available ? '' : 'is-locked'}}"
+                      bindtap="onSelectMode" data-key="{{item.key}}" hover-class="theme-choice-hover">
+                  <text class="mode-choice-name">{{item.name}}</text>
+                  <view class="mode-choice-sub">
+                    <text class="mode-choice-tag">{{item.tag}}</text>
+                    <text class="mode-choice-desc">{{item.desc}}</text>
+                  </view>
+                </view>
+              </view>
+            </view>
+            <view wx:if="{{home.dialog === 'create'}}" class="theme-picker">
+              <view class="theme-picker-head"><text class="theme-picker-label">房间主题</text><text class="theme-picker-note">房主选择 · 全桌共享</text></view>
+              <view class="theme-choices">
+                <view wx:for="{{home.themes}}" wx:key="id"
+                      class="theme-choice {{item.active ? 'is-active' : ''}}"
+                      bindtap="onSelectRoomTheme" data-id="{{item.id}}" hover-class="theme-choice-hover">
+                  <view class="theme-choice-thumb theme-thumb-{{item.id}}"></view>
+                  <view class="theme-choice-copy"><text class="theme-choice-tag">{{item.tag}}</text><text class="theme-choice-name">{{item.name}}</text><text class="theme-choice-desc">{{item.description}}</text></view>
+                  <text wx:if="{{item.active}}" class="theme-choice-check">已选</text>
+                </view>
+              </view>
+            </view>
+            <!-- 快速开始：人数是唯一需要选的东西，点一下直接开局，不再多一次「保存」 -->
+            <view wx:if="{{home.dialog === 'quick'}}" class="guild-config-row">
+              <text class="guild-config-label">对局人数</text>
+              <view class="guild-seat-pick">
+                <view wx:for="{{home.soloCounts}}" wx:key="n"
+                      class="seat-pick {{item.active ? 'is-active' : ''}}" bindtap="onPickSoloSeats" data-n="{{item.n}}">
+                  <text class="seat-pick-num">{{item.n}}</text>
+                  <text class="seat-pick-label">人</text>
+                  <text class="seat-pick-desc">{{item.n === 2 ? '1 名对手' : (item.n === 3 ? '2 名对手' : '3 名对手')}}</text>
+                </view>
+              </view>
+            </view>
+            <view wx:if="{{home.dialog === 'solo'}}" class="guild-config-row">
+              <text class="guild-config-label">对局人数</text>
+              <view class="guild-config-options">
+                <view wx:for="{{home.soloCounts}}" wx:key="n" class="count-chip {{item.active ? 'is-active' : ''}}"
+                      bindtap="onSelectSoloCount" data-n="{{item.n}}">{{item.label}}</view>
+              </view>
+            </view>
+            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
+              <text class="guild-config-label">对局人数</text>
+              <view class="guild-config-options">
+                <view wx:for="{{home.roomCounts}}" wx:key="n" class="count-chip {{item.active ? 'is-active' : ''}}"
+                      bindtap="onSelectRoomCount" data-n="{{item.n}}">{{item.label}}</view>
+              </view>
+            </view>
+            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
+              <text class="guild-config-label">回合计时</text>
+              <view class="guild-config-options">
+                <view wx:for="{{home.turnLimits}}" wx:key="value" class="timer-chip {{item.active ? 'is-active' : ''}}"
+                      bindtap="onSelectTurnLimit" data-value="{{item.value}}">{{item.label}}</view>
+              </view>
+            </view>
+            <!-- 观战开关：默认关闭。开启后陌生人凭房间号即可看到所有人手牌，
+                 这是隐私决定，不能默认放开。 -->
+            <view wx:if="{{home.dialog === 'create'}}" class="guild-config-row">
+              <text class="guild-config-label">允许观战</text>
+              <view class="sound-switches">
+                <view class="sound-switch {{home.allowSpectate ? 'is-on' : 'is-off'}}"
+                      bindtap="onToggleAllowSpectate" hover-class="sound-switch-hover">
+                  <text class="sound-switch-icon">{{home.allowSpectate ? '👁' : '🚫'}}</text>
+                  <text class="sound-switch-label">{{home.allowSpectate ? '开启' : '关闭'}}</text>
+                </view>
+              </view>
+            </view>
+            <view wx:if="{{home.dialog === 'join'}}" class="guild-config-row">
+              <text class="guild-config-label">房间号</text>
+              <input class="room-input guild-join-input" type="text" maxlength="6" value="{{home.joinCode}}"
+                     placeholder="6 位房间号" bindinput="onJoinCodeInput"></input>
+            </view>
+            <!-- 观战入口：与「加入」并列但视觉次要。观战只读，不占席位，
+                 所以牌局开始后也能进（玩家加入则会被拒）。 -->
+            <view wx:if="{{home.dialog === 'join'}}" class="spectate-row">
+              <text class="spectate-hint">只想看牌？可免席位观战</text>
+              <view class="btn btn-ghost spectate-btn" bindtap="onEnterSpectate" hover-class="btn-hover">观战</view>
+            </view>
+            <!-- 声音开关：音效与音乐分开控制。玩家常想「关音乐留反馈」，
+                 合成一个总开关会让人只能二选一全关掉。两个开关都持久化。 -->
+            <view wx:if="{{home.dialog === 'solo'}}" class="guild-config-row">
+              <text class="guild-config-label">声音</text>
+              <view class="sound-switches">
+                <view class="sound-switch {{home.sfxOn ? 'is-on' : 'is-off'}}"
+                      bindtap="onToggleSfx" hover-class="sound-switch-hover">
+                  <text class="sound-switch-icon">{{home.sfxOn ? '🔊' : '🔇'}}</text>
+                  <text class="sound-switch-label">音效</text>
+                </view>
+                <view class="sound-switch {{home.bgmOn ? 'is-on' : 'is-off'}}"
+                      bindtap="onToggleBgm" hover-class="sound-switch-hover">
+                  <text class="sound-switch-icon">{{home.bgmOn ? '🎵' : '🎵'}}</text>
+                  <text class="sound-switch-label">音乐</text>
+                </view>
+              </view>
+            </view>
+            <text wx:if="{{home.dialog !== 'solo' && home.dialog !== 'quick' && home.cloudHint}}" class="guild-config-note">{{home.cloudHint}}</text>
+            <text wx:if="{{home.notice}}" class="home-notice">{{home.notice}}</text>
+          </view>
+          <view class="dialog-btns">
+            <view class="btn" bindtap="onCloseHomeDialog">取消</view>
+            <view wx:if="{{home.dialog === 'solo'}}" class="btn btn-primary" bindtap="onSaveHomeSettings">保存设置</view>
+            <view wx:if="{{home.dialog === 'create'}}" class="btn btn-primary" bindtap="onCreateRoom">创建房间</view>
+            <view wx:if="{{home.dialog === 'join'}}" class="btn btn-primary" bindtap="onJoinFromHome">加入房间</view>
+          </view>
+        </view>
+      </view>
+    </view>
 
     <!-- ========== 房间界面：加入人数 / 准备 / 房主开始 ========== -->
     <view wx:if="{{screen === 'room'}}" class="screen-layer room-screen" style="padding-top:{{topRightTop > 14 ? topRightTop : 14}}px;">
