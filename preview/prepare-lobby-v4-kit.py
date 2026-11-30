@@ -114,39 +114,22 @@ def grid(d, x, y, color, s=2):
 
 
 def fleur(d, cx, cy, hi=GOLD_H, mid=GOLD, lo=GOLD_D):
-    """文艺复兴鸢尾花（fleur-de-lis）角饰：20x20 像素、严格 2px 网格。
+    """四角阶梯雕花 + 中心宝石：12×12 像素、严格 2px 网格。
 
-    实心花瓣 + 左上受光 / 右下暗面 + 中心祖母绿宝石。
-    上一版只在角上点 13 个 2x2 噪点，肉眼看不出是雕花；这里改成
-    有轮廓、有体积、有金属明暗的真实角饰，四个角共用同一笔形。
+    v6 把它从 20×20 收到 12×12 —— 上一轮的鸢尾花压在 14px 细框上
+    会盖住边框自身，看起来像「边角异常」。现在只作角标，不侵入内容。
     """
-    rows = {
-        -5: [(0, 0)],
-        -4: [(-1, 1)],
-        -3: [(-2, -1), (1, 2)],
-        -2: [(-3, 3)],
-        -1: [(-2, 2)],
-         0: [(-5, 5)],
-         1: [(-4, 4)],
-         2: [(-2, 2)],
-         3: [(-1, 1)],
-         4: [(0, 0)],
-         5: [(-4, 4)],
-    }
-    for gy, spans in rows.items():
-        for a, b in spans:
-            for gx in range(a, b + 1):
-                if gx < 0 or gy < 0:
-                    c = hi                      # 左上受光
-                elif gx > 0 or gy > 0:
-                    c = lo                      # 右下暗面
-                else:
-                    c = mid
-                grid(d, cx + gx * 2, cy + gy * 2, c)
+    # 阶梯式倒角（左上受光 / 右下暗面），比曲线更好读也更省像素
+    steps = ((0, 0, 2), (2, 2, 4), (4, 4, 2))
+    for off, span, length in steps:
+        grid(d, cx - 6 + off, cy - 6 + off, hi, 2)
+        grid(d, cx - 6 + off, cy - 6 + off + length, mid, 2)
+        grid(d, cx - 6 + off + length, cy - 6 + off, mid, 2)
+        grid(d, cx - 6 + off + length, cy - 6 + off + length, lo, 2)
     # 中心宝石：暗托 + 祖母绿亮面
-    d.rectangle([cx - 2, cy - 2, cx + 2, cy + 2], fill=dark(EMER, 0.55))
-    d.rectangle([cx - 1, cy - 1, cx + 1, cy + 1], fill=EMER)
-    grid(d, cx - 1, cy - 1, GOLD_H, 1)
+    d.rectangle([cx - 3, cy - 3, cx + 3, cy + 3], fill=dark(EMER, 0.58))
+    d.rectangle([cx - 2, cy - 2, cx + 2, cy + 2], fill=EMER)
+    grid(d, cx - 2, cy - 2, GOLD_H, 1)
 
 
 def guilloche_h(d, x0, x1, y, color, period=16):
@@ -168,138 +151,88 @@ def guilloche_v(d, x, y0, y1, color, period=16):
 
 
 def draw_frame(w, h, selected=False, panel=False, name=''):
-    """完整封闭的古典金框 + 一整块连续羊皮纸底板。
+    """单层古金像素雕花外框 + 一整块连续羊皮纸底板。
 
-    卡片（panel=False）在素材里就画好上部 68% 的深色画框区：
-    插画落在画框里，标题与描述直接落在同一张羊皮纸的下半部，
-    两者之间只有金线与卷草分隔，绝不再出现「悬浮小矩形文字框」。
+    v6 任务书明确要求「彻底简化」：
+      · 一层外框，不再嵌内金框 / 内压线 / 四角铆钉；
+      · 边框上不再画连续绳纹（上一轮 guilloche 正是被判定为
+        「重复花纹」的来源，顶部尤其明显）；
+      · 卡片上半部的插画区不再预画深色底板（上一轮那层红色 VELVET_D
+        就是「插画外部多余的红色底板边缘」），改由插画自己铺满；
+      · 四角只留一个克制的阶梯雕花 + 中心宝石，尺寸受控不侵入内容。
     """
     im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    rim = 20
+    rim = 14                      # 单层外框 14px，比上一轮 20px 更薄
 
-    # 1) 连续羊皮纸实心底板（中心一律不透明，P0 不变式）
+    # 1) 连续羊皮纸实心底板（整卡一整块，中心与底部一律不透明）
     d.rectangle([0, 0, w - 1, h - 1], fill=PARCH)
-    for y in range(rim + 18, h - rim, 22):
-        hline(d, rim, w - rim, y, PARCH_D, 1)
 
-    # 2) 卡片：上部 68% 是带金内框的深色画框（插画区）
-    if not panel:
-        # CSS 里 .guild-mode-art 是 margin-top:20px + height:68%，
-        # 所以画框底边必须落在 rim + 68%*h，才能让插画区与素材画框
-        # 在 1080x560 下逐像素贴合；只写 68%*h 会差整整 20px。
-        ab = rim + int(h * 0.68)
-        d.rectangle([rim, rim, w - rim - 1, ab], fill=VELVET_D)
-        for x in range(rim + 8, w - rim, 18):
-            vline(d, x, rim + 6, ab - 6, mix(VELVET_D, VELVET, 0.30), 1)
-        d.rectangle([rim, rim, w - rim - 1, ab], outline=GOLD_D, width=2)
-        d.rectangle([rim + 4, rim + 4, w - rim - 5, ab - 4],
-                    outline=dark(GOLD, 0.32), width=2)
-        for rx, ry in ((rim + 8, rim + 8), (w - rim - 12, rim + 8),
-                       (rim + 8, ab - 12), (w - rim - 12, ab - 12)):
-            d.rectangle([rx, ry, rx + 3, ry + 3], fill=GOLD_H)
-        # 画框与羊皮纸之间：金线 + 中央菱形 + 卷草，不闭合成矩形框
-        hline(d, rim, w - rim, ab, GOLD, 2)
-        hline(d, rim, w - rim, ab + 2, dark(GOLD, 0.58), 2)
-        cx = w // 2
-        d.polygon([(cx, ab - 5), (cx + 7, ab + 1), (cx, ab + 7), (cx - 7, ab + 1)],
-                  fill=GOLD)
-        d.polygon([(cx, ab - 2), (cx + 4, ab + 1), (cx, ab + 4), (cx - 4, ab + 1)],
-                  fill=GOLD_H)
-        for s in (-1, 1):
-            d.line([(cx + s * 12, ab + 1), (cx + s * 26, ab - 3),
-                    (cx + s * 34, ab + 1), (cx + s * 26, ab + 5)],
-                   fill=GOLD_D, width=2)
+    # 2) 单层古金外框：外描边 -> 暗面 -> 主金 -> 顶部受光
+    d.rectangle([0, 0, w - 1, h - 1], outline=INK, width=3)
+    d.rectangle([3, 3, w - 4, h - 4], outline=dark(GOLD, 0.52), width=3)
+    d.rectangle([6, 6, w - 7, h - 7], outline=GOLD, width=8)
+    # 左上受光 / 右下暗面：只在这两条边上做 2px 明暗，不铺满整圈
+    hline(d, 6, w - 7, 6, GOLD_H, 2)
+    vline(d, 6, 6, h - 7, GOLD_H, 2)
+    hline(d, 6, w - 7, h - 8, dark(GOLD, 0.58), 2)
+    vline(d, w - 8, 6, h - 7, dark(GOLD, 0.58), 2)
+    d.rectangle([rim, rim, w - rim - 1, h - rim - 1], outline=INK_SOFT, width=2)
 
-    # 3) 20px 古金边框：外描边 / 暗面 / 主金带 / 内压线 + 左上受光右下暗面
-    d.rectangle([0, 0, w - 1, h - 1], outline=INK, width=4)
-    d.rectangle([4, 4, w - 5, h - 5], outline=dark(GOLD, 0.58), width=4)
-    d.rectangle([8, 8, w - 9, h - 9], outline=GOLD, width=10)
-    hline(d, 8, w - 8, 8, GOLD_H, 2)
-    vline(d, 8, 8, h - 8, GOLD_H, 2)
-    hline(d, 8, w - 8, h - 10, dark(GOLD, 0.62), 2)
-    vline(d, w - 10, 8, h - 8, dark(GOLD, 0.62), 2)
-    d.rectangle([18, 18, w - 19, h - 19], outline=INK_SOFT, width=2)
-
-    # 4) 金属带上的连续绳纹（四边贯通，是纹样不是 CSS 边框）
-    guilloche_h(d, 26, w - 26, 13, dark(GOLD, 0.24))
-    guilloche_h(d, 26, w - 26, h - 14, dark(GOLD, 0.24))
-    guilloche_v(d, 13, 26, h - 26, dark(GOLD, 0.24))
-    guilloche_v(d, w - 14, 26, h - 26, dark(GOLD, 0.24))
-
-    # 5) 四角鸢尾花雕花：压在金带上，形成真正的雕花边角
-    for cx, cy in ((15, 15), (w - 15, 15), (15, h - 15), (w - 15, h - 15)):
+    # 3) 四角：阶梯雕花 + 中心宝石（唯一装饰，不再有绳纹）
+    for cx, cy in ((16, 16), (w - 16, 16), (16, h - 16), (w - 16, h - 16)):
         fleur(d, cx, cy,
               hi=mix(EMER, GOLD_H, 0.35) if selected else GOLD_H,
               mid=EMER if selected else GOLD,
               lo=dark(EMER, 0.48) if selected else GOLD_D)
 
-    # 6) 选中：只沿原本轮廓一圈克制祖母绿，不用绿色矩形覆盖整卡
+    # 4) 选中：沿原有外框轮廓的细祖母绿高亮，不做厚重绿色矩形覆盖
     if selected:
-        d.rectangle([0, 0, w - 1, h - 1], outline=EMER, width=4)
-        d.rectangle([4, 4, w - 5, h - 5], outline=mix(EMER, GOLD_D, 0.55), width=2)
+        d.rectangle([0, 0, w - 1, h - 1], outline=EMER, width=3)
 
-    cut_corners(d, w, h, 6, EMER if selected else GOLD)
+    cut_corners(d, w, h, 5, EMER if selected else GOLD)
     return im
 
 
 def draw_button(w, h, base, pressed=False, flat=False):
-    """PixelButton：像素倒角 / 深色外描边 / 顶部受光 / 底部厚度 / 四态差异。
+    """PixelButton：深色外轮廓 / 阶梯倒角 / 顶部高光 / 干净填充 / 底部厚度。
 
-    与卡框共用同一套美术体系：古金滚边、菱形绳纹、四角铆钉、
-    左上受光右下暗面。按下时整体压暗并缩短底部厚度，是实体按压
-    而不是改一个 CSS opacity。
+    v6 任务书要求「按钮主要质感应来自光影和实体轮廓，而不是密集装饰」：
+    删掉上一轮的金色滚边、四角铆钉与顶部菱形绳纹，只保留
+    外轮廓 -> 顶部 2px 受光 -> 中间干净纯色 -> 底部暗面与实体厚度。
+    按下时整体压暗 + 底部厚度 9px->4px，是真实的实体位移。
     """
     im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    hi = light(base, 0.46)
-    lo = dark(base, 0.62)
-    body = dark(base, 0.26) if pressed else base
+    hi = light(base, 0.34)
+    lo = dark(base, 0.56)
+    body = dark(base, 0.22) if pressed else base
     thick = 4 if pressed else (5 if flat else 9)
-    cut = 6 if flat else 9
-    top = 6
-    bottom = h - thick - 4
+    cut = 5 if flat else 8
+    top = 3
+    bottom = h - thick - 3
 
-    # 深色外描边 + 双层古金滚边（不再是「纯色矩形 + CSS 描边」）
+    # 单层深色外轮廓（不再叠金色滚边）
     d.rectangle([0, 0, w - 1, h - 1], fill=INK)
-    d.rectangle([3, 3, w - 4, h - 4], fill=dark(GOLD, 0.56))
-    d.rectangle([5, 5, w - 6, h - 6], fill=GOLD_D)
 
-    # 主体三段色阶（上亮 / 中主 / 下暗）
-    d.rectangle([7, top, w - 8, bottom], fill=body)
-    d.rectangle([7, top + 6, w - 8, top + int((bottom - top) * 0.34)],
-                fill=light(body, 0.12))
-    d.rectangle([7, top + int((bottom - top) * 0.72), w - 8, bottom],
-                fill=dark(body, 0.14))
-    # 顶部受光高光带 + 内嵌亮线（按下时受光角度改变）
-    d.rectangle([9, 7, w - 10, 10], fill=dark(hi, 0.55) if pressed else hi)
-    d.rectangle([9, 11, w - 10, 12], fill=mix(hi, body, 0.55))
-    vline(d, 7, 13, bottom, light(body, 0.24), 2)
-    vline(d, w - 9, 13, bottom, dark(body, 0.32), 2)
+    # 中间干净的单色填充
+    d.rectangle([2, top, w - 3, bottom], fill=body)
 
-    # 底部实体厚度：分界亮线 + 暗面 + 最底描边
-    hline(d, 7, w - 8, bottom + 1, light(lo, 0.34), 2)
-    # pressed 态厚度缩到 4px，44px 高的次按钮上这条带可能完全消失；
-    # 只在真正还有空间时绘制，避免 Pillow 抛 y1 < y0。
-    if bottom + 3 <= h - 6:
-        d.rectangle([7, bottom + 3, w - 8, h - 6], fill=lo)
-    d.rectangle([7, h - 6, w - 8, h - 5], fill=INK)
+    # 顶部受光：一条 2px 亮带 + 一条过渡线，不画花纹
+    d.rectangle([4, top, w - 5, top + 1], fill=hi)
+    d.rectangle([4, top + 2, w - 5, top + 2], fill=mix(hi, body, 0.62))
 
-    # 四角金属铆钉（暗托 + 亮面），与卡框四角鸢尾同一光源
-    for rx, ry in ((cut + 7, 10), (w - cut - 10, 10),
-                   (cut + 7, bottom - 7), (w - cut - 10, bottom - 7)):
-        d.rectangle([rx + 1, ry + 1, rx + 3, ry + 3], fill=dark(GOLD, 0.62))
-        d.rectangle([rx, ry, rx + 2, ry + 2], fill=GOLD_H)
+    # 左受光 / 右暗面（2px，构成实体体积）
+    vline(d, 2, top + 2, bottom, light(body, 0.16), 2)
+    vline(d, w - 4, top + 2, bottom, dark(body, 0.24), 2)
 
-    # 顶部中央菱形 + 两侧菱形绳纹（金带上的连续纹样）
-    cx = w // 2
-    d.polygon([(cx, 6), (cx + 5, 10), (cx, 14), (cx - 5, 10)],
-              fill=dark(hi, 0.34) if pressed else light(base, 0.62))
-    if cx > 40:
-        guilloche_h(d, 18, cx - 14, 9, dark(GOLD, 0.34), period=12)
-        guilloche_h(d, cx + 14, w - 18, 9, dark(GOLD, 0.34), period=12)
+    # 底部实体厚度：分界亮线 -> 暗面 -> 最底描边
+    hline(d, 2, w - 3, bottom + 1, light(lo, 0.26), 2)
+    if bottom + 3 <= h - 4:
+        d.rectangle([2, bottom + 3, w - 3, h - 4], fill=lo)
+    d.rectangle([2, h - 4, w - 3, h - 3], fill=INK)
 
-    # 像素倒角（斜切 + 2px 金属斜边）
+    # 四角像素阶梯倒角
     cut_corners(d, w, h, cut, INK)
     return im
 
@@ -331,30 +264,30 @@ def draw_ribbon(w, h):
     return im
 
 
-def extend_art(src, rel, w=160, h=214):
+def extend_art(src, rel, w=168, h=252):
     """把横版主题插画重制成竖版卡面插画。
 
-    原画按 1:1 像素居中（不缩放 / 不裁切 / 不拉伸），上下补同色系
-    织纹 + 金色菱形绳纹 + 中央徽记，让 68% 高的插画区被完整构图
-    填满，而不是像上一轮那样露出两条约 45px 的无意义纯色空带。
+    v6 任务书要求「删除插画上下重复出现的金色花纹」「删除插画外部多余的
+    红色底板边缘」，所以这里不再补绳纹和徽记：原画按 1:1 居中，
+    上下只用与画内同色系的天鹅绒渐变过渡（无图案、无边框），
+    让插画直接占满插画区，视觉上是一张完整图片而不是「图片 + 装饰条」。
     """
     im = Image.open(src).convert('RGBA')
     iw, ih = im.size
     out = Image.new('RGBA', (w, h), VELVET_D)
     d = ImageDraw.Draw(out)
-    for x in range(0, w, 16):
-        vline(d, x, 0, h, mix(VELVET_D, VELVET, 0.22), 1)
-    pad = (h - ih) // 2
-    for cy in (pad // 2, h - pad // 2):
-        guilloche_h(d, 10, w - 10, cy, dark(GOLD, 0.40), period=16)
-        cx = w // 2
-        d.polygon([(cx, cy - 6), (cx + 6, cy), (cx, cy + 6), (cx - 6, cy)],
-                  fill=GOLD)
-        d.polygon([(cx, cy - 3), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)],
-                  fill=GOLD_H)
+    # 竖向柔和过渡：越靠近原画越接近画内夜色，越远越深，无任何图案
+    pad = max(0, (h - ih) // 2)
+    for y in range(0, h):
+        if pad and y < pad:
+            t = 1.0 - (y / float(pad))
+        elif pad and y >= h - pad:
+            t = 1.0 - ((h - y) / float(pad))
+        else:
+            t = 0.0
+        c = mix(VELVET_D, dark(VELVET_D, 0.42), t * 0.75)
+        hline(d, 0, w - 1, y, c, 1)
     out.paste(im, ((w - iw) // 2, pad), im)
-    d = ImageDraw.Draw(out)
-    d.rectangle([0, 0, w - 1, h - 1], outline=GOLD_D, width=2)
     save(out, rel)
 
 
@@ -443,7 +376,7 @@ def main():
         src = os.path.join(DST, 'mode', name + '.png')
         if not os.path.exists(src):
             src = os.path.join(SRC, 'mode', master)
-        extend_art(src, 'mode/%s_v5_160x214.png' % name)
+        extend_art(src, 'mode/%s_v6_168x252.png' % name)
 
     # ---- 插画区天鹅绒底纹（备用纹理，不参与卡片画框填充） ------
     tiled_velvet(os.path.join(SRC, 'mode', 'velvet_blue.png'),
@@ -464,29 +397,30 @@ def main():
         print('  %-44s %s center=%s bottom=%s' %
               (rel, im.size, center, bottom))
 
-    # ---- 验收：卡框/面板不得退回「几层纯色矩形」 ----------------
-    # 第二轮实测教训：上一版 1.4KB 的卡框只有 8 种颜色、四角无高光，
-    # 视觉上就是多层直角色块，任务书 P0 的雕花/金属明暗根本没做。
-    # 这里把「有真实纹样」变成可回归的像素级断言。
+    # ---- 验收：单层外框 + 真实光影，且不得出现重复花纹 --------------
+    # v5 的旧断言（颜色数 >=12、金带绳纹明暗 >=12 次）是把「装饰密度」
+    # 当成质量，方向错了：v6 任务书明确要求「按钮主要质感应来自光影和
+    # 实体轮廓，而不是密集装饰」，所以这里改为验收：
+    #   1) 边框上确实有光影（颜色 >=8 且左上角有高光）——不是一坨纯色；
+    #   2) 边框金属带（y=13）必须是稳定的单色扫描线，不允许周期性花纹。
     for rel in ('kit/card_solid_186x300.png',
                 'kit/card_solid_selected_186x300.png',
                 'kit/panel_v4_364x314.png'):
         im = Image.open(os.path.join(DST, rel)).convert('RGBA')
         colors = len(set(im.getdata()))
-        assert colors >= 12, \
-            rel + ' 只有 %d 种颜色，疑似回退成纯色矩形（需 >=12）' % colors
-        corner = im.crop((0, 0, 30, 30))
+        assert colors >= 8, \
+            rel + ' 只有 %d 种颜色，缺光影层次（需 >=8）' % colors
+        corner = im.crop((0, 0, 26, 26))
         bright = sum(1 for p in corner.getdata()
                      if p[3] == 255 and sum(p[:3]) > 480)
-        assert bright >= 24, \
-            rel + ' 左上角只有 %d 个高光像素，雕花/宝石缺失（需 >=24）' % bright
-        # 金带中线（y=13）必须存在菱形绳纹造成的周期性明暗交替；
-        # 纯色矩形在这一行是单色，transitions 接近 0。
-        row = [im.getpixel((x, 13)) for x in range(26, im.width - 26)]
+        assert bright >= 16, \
+            rel + ' 左上角只有 %d 个受光像素（需 >=16）' % bright
+        # 反面对照：外框金属带上不得有高频重复花纹（v6 的简化要求）
+        row = [im.getpixel((x, 9)) for x in range(26, im.width - 26)]
         transitions = sum(1 for i in range(1, len(row)) if row[i] != row[i - 1])
-        assert transitions >= 12, \
-            rel + ' 金带缺少连续绳纹（y=13 只有 %d 次明暗变化，需 >=12）' % transitions
-        print('  %-44s colors=%d cornerHi=%d guilloche=%d' %
+        assert transitions <= 8, \
+            rel + ' 外框仍残留 %d 次高频花纹（v6 要求单层干净，需 <=8）' % transitions
+        print('  %-44s colors=%d cornerHi=%d frameNoise=%d' %
               (rel, colors, bright, transitions))
 
     n = 0
