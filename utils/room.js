@@ -533,7 +533,7 @@ function getAuthenticatedUid() { return authenticatedUid; }
 
 function offline(reason) {
   return { ok: false, offline: true, error: reason || (cloudClient && requireWechatLogin
-    ? '请先完成微信登录' : '云端未连接，当前为本机房间') };
+    ? '请先完成微信登录' : '未连接云端，当前为本机房间') };
 }
 function errMsg(error) {
   if (!error) return '云端请求失败';
@@ -797,8 +797,8 @@ async function cloudResetRoom(code, seats, expectedVersion) {
 /** 好友通过分享卡片带房间号入席，返回本机的席位号与最新牌局快照 */
 async function cloudJoinRoom(code, profile) {
   if (!hasCloud()) return offline(cloudClient && requireWechatLogin ? '请先完成微信登录后加入房间' : cloudMode === 'failed'
-    ? '云服务未就绪，暂时无法跨设备加入房间'
-    : '跨设备加入需要云端房间；当前为浏览器预览 / 本机房间');
+    ? '服务暂未可用，无法跨设备加入房间'
+    : '当前未连接云端，无法跨设备加入房间');
   const normalized = String(code || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(normalized)) {
     return { ok: false, error: '房间号为 6 位字母数字' };

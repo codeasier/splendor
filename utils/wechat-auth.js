@@ -12,16 +12,16 @@ let generation = 0;
 function environment() {
   const api = typeof wx !== 'undefined' ? wx : null;
   if (!api || typeof api.login !== 'function') {
-    return { error: '浏览器预览不支持微信登录，请在微信小程序中打开', phase: 'preview' };
+    return { error: '当前环境不支持微信登录，请在微信中打开', phase: 'preview' };
   }
   let appId = '';
   try { appId = api.getAccountInfoSync().miniProgram.appId; } catch (e) { /* 未配置 */ }
   if (typeof appId !== 'string' || !/^wx[0-9a-f]{16}$/i.test(appId)) {
-    return { error: '尚未配置正式微信 AppID，请先完成小程序与云端绑定', phase: 'unconfigured' };
+    return { error: '微信登录暂不可用，请稍后重试', phase: 'unconfigured' };
   }
   const client = R.getCloud();
   if (!client || !client.auth || typeof client.auth.signInWithWechat !== 'function') {
-    return { error: '云服务未就绪，暂时无法微信登录', phase: 'unavailable', appId: appId };
+    return { error: '登录服务暂不可用，请稍后重试', phase: 'unavailable', appId: appId };
   }
   return { api: api, client: client, appId: appId };
 }

@@ -112,7 +112,7 @@ page.onCloseHomeDialog();
 assert(page.data.home.notice === '', '取消加入不遗留错误提示');
 // 三态文案：预览 / 云服务初始化失败都必须说清原因，不能笼统说「离线」。
 assert(page.data.home.cloudState === 'preview', '无 wx 环境应标记为预览');
-assert(page.data.home.cloudHint.indexOf('浏览器预览') >= 0, '预览环境应如实说明');
+assert(page.data.home.cloudHint.indexOf('未连接云端') >= 0, '预览环境应如实说明');
 // 在线人数：查到之前必须显示「—」，不能谎报 0（0 会被读成「一个人都没有」）
 assert(page.data.home.onlineReady === false, '首屏尚未查到在线人数');
 assert(page.data.home.onlineText === '—', '未就绪时应显示「—」而不是 0');
@@ -144,7 +144,7 @@ page.onOpenHomeDialog({ currentTarget: { dataset: { kind: 'solo' } } });
   assert(page.data.home.dialog === 'quick', '快速开始应打开人数弹层');
   assert(page.data.home.soloCounts.length === 3, '人数弹层应提供 2/3/4 三档');
   // 弹层里不应混入与人数无关的云能力提示
-  assert(page.data.home.cloudHint.indexOf('浏览器预览') >= 0, '预览环境仍应有云提示字段');
+  assert(page.data.home.cloudHint.indexOf('未连接云端') >= 0, '预览环境仍应有云提示字段');
   page.onCloseHomeDialog();
   assert(page.data.home.dialog === '', '取消人数弹层应关闭');
   assert(page.ui.screen === 'home', '取消后仍留在首页');

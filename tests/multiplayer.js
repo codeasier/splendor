@@ -215,7 +215,7 @@ async function cloudChecks() {
   assert.ok(failedStatus.reason.indexOf('createMiniProgramWorkBuddyCloud') >= 0, '应保留失败原因');
   const failedJoin = await R.cloudJoinRoom('ABC123', R.defaultProfile());
   assert.equal(failedJoin.offline, true);
-  assert.ok(failedJoin.error.indexOf('云服务未就绪') >= 0, '失败态应提示云服务未就绪而非离线');
+  assert.ok(failedJoin.error.indexOf('服务暂未可用') >= 0, '失败态应提示服务暂未可用而非离线');
 
   const before = await R.cloudCreateRoom({}, {});
   assert.equal(before.ok, false);

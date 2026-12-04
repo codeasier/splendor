@@ -1106,13 +1106,13 @@ function lobbyVM(ui, profile) {
     cloudText: needsLogin ? '微信登录后可邀请好友跨设备加入' : cloud
       ? '云端已连接 · 可微信邀请好友跨设备加入'
       : (cloudInfo.mode === 'failed'
-        ? '云服务未就绪 · 当前仅本机房间'
-        : '浏览器预览 · 当前仅本机房间，跨设备邀请请在微信中打开'),
+        ? '服务暂未可用 · 当前仅本机房间'
+        : '未连接云端 · 当前仅本机房间'),
     cloudHint: needsLogin ? (login.error || '正在确认微信身份，请稍候') : cloud
       ? ''
       : (cloudInfo.mode === 'failed'
-        ? '云服务未就绪，暂时只能创建本机房间'
-        : '浏览器预览环境，暂不可跨设备邀请'),
+        ? '服务暂未可用，暂时只能创建本机房间'
+        : '当前未连接云端，暂不可跨设备邀请'),
     joinCode: ui.joinCode || '',
     dialog: ui.homeDialog || '',
     // 「更多玩法」二级弹层：未开放模式收在这里，不再占用大厅中部空间。
@@ -1133,7 +1133,7 @@ function lobbyVM(ui, profile) {
       : '—',
     onlineNote: cloud
       ? '实时在线 · 近 2 分钟有操作'
-      : '本机模式 · 在线人数需云端'
+      : '未连接云端 · 在线人数暂不可用'
   };
 }
 
@@ -1265,7 +1265,7 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
     backend: cloud ? '云端同步' : '本机房间',
     backendHint: cloud
       ? '席位与准备状态实时同步，好友进房后会出现在空席上。'
-      : '本机房间：浏览器预览下好友无法跨设备加入，可把空席改成机器人先开局。',
+      : '未连接云端：好友无法跨设备加入，可把空席改成机器人先开局。',
     joinCode: ui.joinCode || '',
     notice: ui.roomNotice || ''
   };
@@ -4295,7 +4295,7 @@ Page(withTapSound({
     const me = this.profile || R.getProfile();
     if (!R.hasCloud() || !me || !me.uid) {
       this.ui.friendsReady = false;
-      this.ui.friendsNotice = R.hasCloud() ? '' : '本机模式：好友需要云端能力';
+      this.ui.friendsNotice = R.hasCloud() ? '' : '当前未连接云端，暂不可加好友';
       return Promise.resolve(false);
     }
     return F.listFriends(me.uid).then(function (res) {
@@ -5434,7 +5434,7 @@ Page(withTapSound({
       return;
     }
     if (!R.hasCloud()) {
-      this.ui.homeNotice = '观战需要云端房间；当前为浏览器预览 / 本机房间';
+      this.ui.homeNotice = '当前未连接云端，暂不支持观战';
       this.refresh('');
       return;
     }
@@ -5685,7 +5685,7 @@ Page(withTapSound({
         ? '还有 ' + vm.waitingReady + ' 位玩家未准备'
         : (vm.emptyCount > 0
           ? '还有 ' + vm.emptyCount + ' 个空席位，等好友加入或改成机器人'
-          : '房间尚未就绪');
+          : '房间正在准备中，请稍候');
       this.refresh('');
       return;
     }
@@ -6133,7 +6133,7 @@ Page(withTapSound({
       that.ui.showProfile = false;
       that.ui.profileDraft = null;
       that.refresh(av.degraded
-        ? '资料已保存 · 头像压缩失败，沿用原图'
+        ? '资料已保存 · 头像处理失败，已使用原图'
         : '资料已保存 · ' + nickname);
     }).catch(function () {
       // 兜底：存储异常不再静默吞掉，明确反馈给用户

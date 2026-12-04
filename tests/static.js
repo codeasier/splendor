@@ -211,24 +211,29 @@ if (depth !== 0) fail('WXSS 大括号不平衡，剩余 ' + depth);
 else ok('WXSS 大括号平衡');
 
 // 7. 天梯榜布局守卫：这几条约束是反复调试后才稳定的，改坏会导致
-//    表格压住公式文字、说明文字被裁、或提示条与半截行重叠。
+//    表格压住公式文字或说明文字被裁。
 {
   const rules = [
-    // 提示条必须在 body 里作为独立行，不能在 wrap 内绝对定位覆盖
-    [/\.leaderboard-scroll-hint\s*\{[^}]*position:\s*static/, '提示条应为独立行（position: static），不能覆盖表格'],
-    // wrap 必须与表格同高写死，否则塌陷后提示条上提到表格内部
-    [/\.leaderboard-table-wrap\s*\{[^}]*height:\s*\d+px/, 'wrap 必须写死高度，否则塌陷导致提示条错位'],
+    // wrap 必须随表格内容收缩，不能写死 208px（单行榜单会留下大块空白）；
+    // 同时不能设 0 高或 fixed basis，否则表格溢出后公式被上提到表格内部。
+    [function (css) {
+      const rule = /\.leaderboard-table-wrap\s*\{([^}]*)\}/.exec(css);
+      return rule && /height:\s*auto/.test(rule[1]) && /min-height:\s*0/.test(rule[1])
+        && /flex:\s*0\s+1\s+auto/.test(rule[1]) && !/height:\s*\d+px/.test(rule[1])
+        && !/flex:\s*0\s+0\s+\d+px/.test(rule[1]);
+    }, 'wrap 必须内容自适应（height:auto / min-height:0 / flex:0 1 auto），不能写死高度'],
     // body 必须允许滚动，写 hidden 会静默裁掉说明文字
     // body 的滚动约束由下方「overflow: hidden」独立检查负责（正则跨行匹配不稳）
-    // 表格高度上限要留出三行文字的空间
+    // 表格高度上限要留出两行文字的空间；多行时由表格自身滚动。
     [/\.leaderboard-table\s*\{[^}]*max-height:\s*\d+px/, '表格需有 max-height 上限'],
   ];
   let bad = [];
   rules.forEach(function (pair) {
-    if (!pair[0].test(wxss)) bad.push(pair[1]);
+    const hit = typeof pair[0] === 'function' ? pair[0](wxss) : pair[0].test(wxss);
+    if (!hit) bad.push(pair[1]);
   });
   if (bad.length) fail('天梯榜布局守卫: ' + bad.join('；'));
-  else ok('天梯榜布局守卫（提示条独立行 / wrap 定高 / body 可滚 / 表格限高）');
+  else ok('天梯榜布局守卫（wrap 自适应 / body 可滚 / 表格限高）');
 
   // 同一条规则里不能同时出现 overflow: hidden 与 overflow-y: auto（后者会被覆盖）
   const bodyRule = /\.leaderboard-body\s*\{([^}]*)\}/.exec(wxss);

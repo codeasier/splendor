@@ -18,7 +18,6 @@
     <view class="corner corner-tr"></view>
     <view class="corner corner-bl"></view>
     <view class="corner corner-br"></view>
-    <view wx:if="{{themeFallback}}" class="theme-fallback"><text>当前客户端暂不支持房间主题，已使用皇家商会显示</text></view>
     <view wx:if="{{toast}}" class="stage-toast"><text>{{toast}}</text></view>
 
     <!-- ========== 牌桌图层：仅在 screen === 'game' 时渲染 ========== -->
@@ -800,7 +799,6 @@
             <text class="guild-more-title">更多玩法</text>
             <view class="guild-more-close" bindtap="onCloseMoreModes">×</view>
           </view>
-          <text class="guild-more-note">以下玩法正在筹备中，规则引擎尚未实现，暂不开放。</text>
           <view wx:for="{{home.upcomingModes}}" wx:key="key" class="guild-more-item">
             <view class="guild-more-lock"></view>
             <view class="guild-more-copy">
@@ -1457,7 +1455,6 @@
       <view class="dialog profile-dialog" catchtap="noop">
         <view class="dialog-head">
           <text class="dialog-title">玩家资料</text>
-          <text class="dialog-sub">登录仅确认身份；头像与昵称由你主动选择、填写，一次保存后全局复用</text>
         </view>
         <view class="profile-body">
           <view class="profile-current">
@@ -1509,7 +1506,6 @@
                   bindtap="onPickAvatar" data-key="{{item.key}}"><text>{{item.name}}</text></view>
           </view>
           <text wx:if="{{profileDialog.notice}}" class="room-notice">{{profileDialog.notice}}</text>
-          <text class="profile-note">小程序无法自动读取微信头像昵称，需由你主动填写；正式发布前请在小程序后台配置《用户隐私保护指引》。</text>
         </view>
         <view class="dialog-btns">
           <view class="btn btn-primary" bindtap="onSaveProfile">保存资料</view>
@@ -1604,7 +1600,6 @@
     <view class="dialog leaderboard-dialog" catchtap="noop">
       <view class="dialog-head">
         <text class="dialog-title">天梯榜</text>
-        <text class="dialog-sub">胜率（含胜场/对局） · 最高胜场声望 · 场均声望 · 场均发展卡 · 场均贵族 · 回合平均耗时，综合评分排名</text>
       </view>
       <view class="leaderboard-body">
         <view class="leaderboard-meta">
@@ -1678,14 +1673,12 @@
           </view>
         </view>
         </view>
-        <!-- 只在确实有滚动余量时提示。必须放在 wrap 外面：
-             放里面时它参与 wrap 的高度分配，会压到公式文字上。 -->
-        <view wx:if="{{leaderboard.scrollable}}" class="leaderboard-scroll-hint"><text>▼ 榜单可下滑查看更多</text></view>
+        <!-- 排名口径写在界面上：胜率项用了样本量修正，不说明的话玩家会问
+             「我胜率 100% 为什么不如胜率 70% 的人」。 -->
         <text class="leaderboard-formula">{{leaderboard.formulaText}}</text>
         <!-- 准入规则必须写在界面上：否则打了人机局的玩家看到「还差 3 局」
              会以为成绩没记上，实际是这类对局本就不进榜。 -->
         <text class="leaderboard-rule">入榜条件：仅统计联机对局，且该局真人玩家不少于 2 人；人机对战与单人对局不计入。</text>
-        <text class="leaderboard-note">仅使用你主动填写的昵称、头像与对局结果；云端未连接时只展示本机战绩。平台规则以微信官方最新审核规范为准。</text>
       </view>
       <view class="dialog-btns">
         <view class="btn btn-primary" bindtap="onCloseLeaderboard">关闭</view>
