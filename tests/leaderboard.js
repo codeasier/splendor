@@ -245,7 +245,9 @@ assert(vm.sourceLine.indexOf('全站榜单') >= 0 && vm.sourceLine.indexOf('22:3
 assert(vm.myRankText.indexOf('综合') >= 0, '我的排名文案预计算');
 eq(typeof vm.rows[0].avgScoreText, 'string', '指标为字符串，WXML 不做算术');
 assert(vm.rows[0].avgTurnText.indexOf('s') > 0, '耗时带单位');
-assert(vm.formulaText.indexOf('胜率') >= 0, '评分口径要写在界面上');
+// formulaText 已移除：7 项权重归一化是实现细节，用户只关心名次。
+// 这里反向守卫它不得回归，避免有人为了「解释口径」把算法公式贴回界面。
+eq(vm.formulaText, undefined, '评分公式不得出现在界面数据里');
 const localVM = L.rowsVM([], 'u-x', { source: 'local' });
 eq(localVM.empty, true, '空榜单有空态');
 eq(localVM.hasMe, false, '空榜单无我的行');

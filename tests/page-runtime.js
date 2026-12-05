@@ -1583,7 +1583,8 @@ console.log('OK  终局提示 · 指名达标者 / 剩余回合 / 结算后消�
   assert(page.data.showLeaderboard === true, '应打开天梯榜弹层');
   assert(page.data.leaderboard.rows.length >= 1, '至少展示本机一行');
   assert(page.data.leaderboard.hasMe === true, '应能定位自己的行');
-  assert(page.data.leaderboard.formulaText.indexOf('胜率') >= 0, '评分口径要写在界面上');
+  // 评分公式已从界面移除（算法实现细节）。反向守卫：不得回归。
+  assert(page.data.leaderboard.formulaText === undefined, '评分公式不得出现在界面上');
   page.onCloseLeaderboard();
   assert(page.data.showLeaderboard === false, '天梯榜可关闭');
   // 恢复现场，不要污染后面的「对局中改资料」用例

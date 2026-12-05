@@ -52,8 +52,14 @@ assert(a.page, 'Page 实例应已挂载');
 const homeHtml = a.host.innerHTML;
 console.log('入口界面 HTML 长度:', homeHtml.length);
 assert(a.page.data.screen === 'home', '默认应停在入口界面');
-['经典对局', '快速开始', '人机对战', '创建房间', '加入房间', '天梯榜', '对局战绩', '游戏规则', '对局设置'].forEach(function (label) {
+// 大厅入口文案。旧断言里的「快速开始」是过时项 —— 界面早已改成「开始人机对局」，
+// 「快速开始」只存在于注释与函数名里，之前靠副标题含「人机对战」侥幸通过。
+// 现在按实际可见文案断言，并明确要求副标题这类重复说明不得回归。
+['经典对局', '开始人机对局', '创建房间', '加入房间', '天梯榜', '对局战绩', '游戏规则', '对局设置'].forEach(function (label) {
   assert(homeHtml.indexOf(label) > 0, '商会大厅入口缺失：' + label);
+});
+['快速开始 · 人机对战 · 可选 2–4 人', '只想看牌？可免席位观战', '金币', '钻石'].forEach(function (noise) {
+  assert(homeHtml.indexOf(noise) < 0, '大厅不应有冗余说明或假功能：' + noise);
 });
 ['guild-scenery', 'guild-panel', 'guild-nav'].forEach(function (cls) {
   assert(homeHtml.indexOf('class="' + cls + '"') > 0, '场景式大厅结构缺失：' + cls);
@@ -67,8 +73,12 @@ assert(a.page.data.screen === 'home', '默认应停在入口界面');
 ['mode-bar', 'lobby-stats', 'lobby-recent', '本机账号', 'count-chip', 'timer-chip', '<input', 'home-notice'].forEach(function (noise) {
   assert(homeHtml.indexOf(noise) < 0, '首屏不应常驻说明或配置表单：' + noise);
 });
+// 真机胶囊避让：货币栏删除后，大厅已无常驻元素会被右上角胶囊压住，
+// 所以大厅不再消费 topRightTop —— 这里改为断言「大厅不消费」，
+// 避免有人把已删的货币栏或新的右上角常驻元素加回来却忘了避让。
 a.page.setData({ topRightTop: 110 });
-assert(a.host.innerHTML.indexOf('top:110px;') > 0, '操作板应能整体下移避让真机胶囊');
+assert(a.host.innerHTML.indexOf('top:110px;') < 0,
+  '大厅右上角已无常驻元素，不应再消费 topRightTop 避让（货币栏已删）');
 a.page.setData({ topRightTop: 10 });
 assert(homeHtml.indexOf('undefined') < 0, '入口界面含 undefined');
 assert(homeHtml.indexOf('{{') < 0, '入口界面存在未求值的模板表达式');
@@ -86,8 +96,9 @@ assert((a.host.innerHTML.match(/class="count-chip /g) || []).length === 3, '人�
 a.page.onSelectSoloCount({ currentTarget: { dataset: { n: 4 } } });
 assert(a.page.data.home.soloCount === 4, '人机人数选择应生效');
 a.page.onSaveHomeSettings();
-// 快速开始的副标题改为固定说明「可选 2–4 人」：人数在点击后即时选，不再回显旧默认值
-assert(a.host.innerHTML.indexOf('人机对战 · 可选 2–4 人') > 0, '快速开始应说明可选人数范围');
+// 副标题「可选 2–4 人」已删：主标题「开始人机对局」已说清意图，
+// 人数范围在点击后的弹层里自然可见，不需要在大厅常驻一行小字解释。
+assert(a.host.innerHTML.indexOf('可选 2–4 人') < 0, '大厅不应常驻人数范围说明');
 assert(a.host.innerHTML.indexOf('guild-dialog"') < 0 && !a.page.state, '保存设置不应误开局');
 
 // 快速开始：先弹人数层，点人数才开局
@@ -95,7 +106,13 @@ a.page.onQuickStart();
 assert(a.page.data.home.dialog === 'quick', '快速开始应打开人数弹层');
 assert(a.host.innerHTML.indexOf('选择对局人数') > 0, '弹层标题应说明是选人数');
 assert((a.host.innerHTML.match(/class="seat-pick /g) || []).length === 3, '人数弹层应给 2/3/4 三张大卡');
-assert(a.host.innerHTML.indexOf('1 名对手') > 0 && a.host.innerHTML.indexOf('3 名对手') > 0, '每档应标出对手数量');
+// 「1 名对手 / 2 名对手 / 3 名对手」副标已删：弹层标题已写「选择对局人数」，
+// 卡片上的 2/3/4 就是人数，「2 人 = 1 名对手」是纯算术，不需要再写一行。
+// 守卫改为：三个大数字必须可读，且不得把算术解释加回来。
+['seat-pick-num">2<', 'seat-pick-num">3<', 'seat-pick-num">4<'].forEach(function (tok) {
+  assert(a.host.innerHTML.indexOf(tok) > 0, '人数弹层应显示数字：' + tok);
+});
+assert(a.host.innerHTML.indexOf('名对手') < 0, '人数弹层不应把人数换算成对手数');
 assert(a.page.state === null || !a.page.state, '仅打开弹层不应开局');
 // 人数弹层里不该混入与人数无关的云能力提示
 assert(a.host.innerHTML.indexOf('暂不可跨设备邀请') < 0, '人数弹层不应出现云能力提示');
@@ -161,7 +178,10 @@ a.page.onOpenRecords();
 let recHtml = a.host.innerHTML;
 assert(a.page.data.showRecords === true, '战绩弹层应打开');
 assert(recHtml.indexOf('records-dialog') > 0, '战绩弹层结构缺失');
-assert(recHtml.indexOf('还没有对局记录') > 0, '无战绩时应显示空态引导');
+// 空态文案已压成「暂无对局记录」：原来那句「开一局人机对战或房间牌局，
+// 结算后就会自动记一条」是在解释系统行为，空态本身已经说明问题。
+assert(recHtml.indexOf('暂无对局记录') > 0, '无战绩时应显示空态引导');
+assert(recHtml.indexOf('结算后就会自动记一条') < 0, '空态不应解释系统行为');
 assert(recHtml.indexOf('总对局') > 0 && recHtml.indexOf('胜率') > 0, '战绩总览格缺失');
 a.page.onCloseRecords();
 
@@ -182,7 +202,10 @@ a.page.onOpenRecords();
 const recFilled = a.host.innerHTML;
 assert(recFilled.indexOf('人机 · 2 人') > 0, '战绩列表应显示对局模式与人数');
 assert(recFilled.indexOf('第 1 名') > 0, '战绩列表应显示名次');
-assert(recFilled.indexOf('清空本机战绩') > 0, '有战绩时应提供清空入口');
+// 按钮文案从「清空本机战绩」压成「清空战绩」：「本机」是存储实现细节，
+// 用户在战绩面板里点清空，清的就是眼前这些记录。
+assert(recFilled.indexOf('清空战绩') > 0, '有战绩时应提供清空入口');
+assert(recFilled.indexOf('清空本机战绩') < 0, '按钮不应暴露存储位置');
 a.page.onCloseRecords();
 assert(a.page.data.home.stats.total === 1, '返回大厅后战绩统计应更新');
 assert(a.page.data.home.recent.length === 1, '大厅应显示最近一条战绩');
@@ -417,7 +440,12 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
   assert(ch.indexOf('class="chat-grid is-text"') > 0, '默认应停在「快捷语」tab');
   assert(ch.indexOf('class="chat-grid is-emoji"') < 0, '两个 tab 必须互斥，不能同时渲染');
   assert(ch.indexOf('快点吧，等到花儿都谢了') > 0, '快捷语应含斗地主式催牌预设');
-  assert(ch.indexOf('仅可发送预设短语与表情') > 0, '面板应明示不开放自由输入');
+  // 「仅可发送预设短语与表情，点选后立即发出」已删：面板里只有预设短语格、
+  // 没有输入框，这本身就是答案，不需要再用一行字解释「为什么不能打字」。
+  // 守卫改为：面板必须真的没有输入框，且不得把那句说明加回来。
+  assert(ch.indexOf('<input') < 0 && ch.indexOf('<textarea') < 0,
+    '聊天面板不应有自由输入框（只有预设短语）');
+  assert(ch.indexOf('仅可发送预设短语') < 0, '面板不应解释为什么不能自由输入');
 
   click('onSwitchChatTab', { tab: 'emoji' });
   ch = a.host.innerHTML;
@@ -575,13 +603,15 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
     assert(lb.indexOf('75%(9/12)') > 0, '应显示 75%(9/12)，实际未见');
   }
   assert(lb.indexOf('class="leaderboard-row is-head"') > 0, '应有独立表头行');
-  assert(lb.indexOf('leaderboard-formula') > 0, '应展示综合评分口径');
-  assert(lb.indexOf('胜率 220') > 0 && lb.indexOf('活跃度 80') > 0, '口径应写明各项权重');
+  // 评分公式已从界面移除：7 项权重归一化是实现细节。反向守卫不得回归。
+  assert(lb.indexOf('leaderboard-formula') < 0, '不应展示综合评分公式');
+  assert(lb.indexOf('胜率 220') < 0 && lb.indexOf('活跃度 80') < 0, '不应展示各项权重数字');
   assert(lb.indexOf('云端未连接') > 0, '预览离线应如实说明数据来源，不能谎称全站榜单');
-  // 准入规则必须写在界面上，否则打了人机局的玩家会误以为成绩没记上
-  assert(lb.indexOf('入榜条件') > 0, '界面应说明入榜条件');
-  assert(lb.indexOf('真人玩家不少于 2 人') > 0, '准入文案要写清真人数要求');
-  assert(lb.indexOf('人机对战') > 0 && lb.indexOf('不计入') > 0, '准入文案要写清人机局不计入');
+  // 准入规则保留但压缩：打了人机局的玩家看到「还差 3 局」会以为成绩没记上，
+  // 实际是这类对局本就不进榜 —— 这句必须留，一句话即可。
+  assert(lb.indexOf('仅联机对局计入榜单') > 0, '界面应说明入榜条件');
+  assert(lb.indexOf('真人不少于 2 人') > 0, '准入文案要写清真人数要求');
+  assert(lb.indexOf('人机对战不计') > 0, '准入文案要写清人机局不计入');
   assert(lb.indexOf('观察期') > 0, '不足 3 局应标注观察期');
   assert(lb.indexOf('undefined') < 0, '榜单不得含 undefined');
   assert(lb.indexOf('NaN') < 0, '榜单不得含 NaN');
@@ -876,8 +906,10 @@ assert(pdHtml.indexOf('pd-cards') > 0, '预留卡应以卡面形式渲染');
 assert(pdHtml.indexOf('卡面印刷成本') > 0, '应说明气泡为卡面印刷成本');
 assert(pdHtml.indexOf('cost-bubble') > 0, '卡面应带成本气泡');
 assert(pdHtml.indexOf('pd-grid') > 0, '详情弹层应渲染 6 列分组');
-assert((pdHtml.match(/class="pd-chip/g) || []).length === 12, '6 列 × 上下两格应渲染 12 个大字章');
-assert(pdHtml.indexOf('逐色对齐') > 0, '应标明红利/筹码逐色对齐');
+// 「· 逐色对齐」已删：6 列 × 上下两格本身就是同色对齐的网格，
+// 视觉上已经对齐，不需要再用文字声明一遍。守卫改为网格结构必须成立。
+assert(pdHtml.indexOf('逐色对齐') < 0, '不应文字声明网格已对齐');
+assert((pdHtml.match(/class="pd-chip/g) || []).length === 12, '6 列 × 上下两格应渲染 12 个大字章（对齐靠结构保证）');
 a.page.ui.showPlayerDetail = false;
 a.page.refresh('');
 console.log('牌桌：3 人局贵族双列 / 预留卡卡面详情 OK');

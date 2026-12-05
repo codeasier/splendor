@@ -493,10 +493,18 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   width: 15px; display: flex; flex-direction: column; align-items: center; gap: 1px;
   pointer-events: none;
 }
-.reserved-tag-ch {
-  font-family: "Songti SC", "STSong", Georgia, serif;
-  font-size: 10px; font-weight: 700; line-height: 1.05; color: #e8c489;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .95);
+/* 预留区图标：迷你卡牌（圆角矩形 + 顶部色带），与 .seat-res-tag 同款。
+   替代原先竖排的「预」「留」两个汉字。 */
+.reserved-tag-icon {
+  position: relative; flex-shrink: 0;
+  width: 11px; height: 14px; box-sizing: border-box;
+  border: 1px solid #e8c489; border-radius: 2px;
+  background: linear-gradient(180deg, rgba(232, 196, 137, .3), rgba(232, 196, 137, .08));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .8);
+}
+.reserved-tag-icon::before {
+  content: ''; position: absolute; left: 1px; right: 1px; top: 1px; height: 4px;
+  border-radius: 1px; background: #e8c489;
 }
 .reserved-tag-num {
   margin-top: 2px;
@@ -878,6 +886,19 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .pile-item.pile-hover .pile-stack { transform: translateY(2px); }
 .pile-item.is-disabled { opacity: .38; }
 .pile-item.is-gold.is-disabled { opacity: .9; }
+/* 黄金堆锁标：替代「黄金仅可通过预留获得」文字。锁体 + 锁梁纯 CSS，
+   贴在筹码堆右上角；不新增图片（index.html 距 2MiB 上限余量很薄）。 */
+.pile-lock {
+  position: absolute; right: 2px; top: 0; z-index: 7;
+  width: 11px; height: 9px; box-sizing: border-box;
+  border-radius: 2px; background: linear-gradient(180deg, #ffe7a8, #c9933a);
+  box-shadow: 0 0 0 1px rgba(40, 20, 4, .9), 0 1px 3px rgba(0, 0, 0, .8);
+}
+.pile-lock-shackle {
+  position: absolute; left: 2px; right: 2px; top: -5px; height: 6px;
+  box-sizing: border-box; border: 1.5px solid #e2b55c;
+  border-bottom: 0; border-radius: 4px 4px 0 0;
+}
 .pile-item.is-illegal { filter: brightness(0.45); opacity: .72; }
 /* 已选筹码堆右侧的放回按钮：点一次只退 1 枚，不必整篮清除。
    外层 hit 是放大后的透明热区（>= 44×44），内层才是 24px 圆钮；×2 角标提示同色拿了两枚。 */
@@ -1636,7 +1657,9 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 /* 逐色资源：上行方形折扣（第 6 槽留空对齐）、下行圆形筹码含黄金 */
 .rank-res { display: flex; flex-direction: column; gap: 2px; margin-top: 1px; }
 .rank-res-row { display: flex; align-items: center; gap: 3px; }
-.rank-res-tag { width: 10px; flex-shrink: 0; font-size: 8px; color: #cbb094; text-align: center; line-height: 1; }
+/* 「折」「筹」汉字已删：上行是方格（折扣）、下行是圆格（筹码），
+   与牌桌同一套视觉语言，形状本身区分语义。保留 10px 占位保证两行同列。 */
+.rank-res-tag { width: 10px; flex-shrink: 0; }
 .rank-res-sq, .rank-res-coin {
   flex: 0 0 23px; width: 23px; height: 16px;
   display: flex; align-items: center; justify-content: center;
@@ -2056,11 +2079,10 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 
 /* 第二 / 三行：6 个 46px 等分槽位（5 色 + 黄金），五色严格同列 */
 .seat-row { display: flex; align-items: center; gap: 2px; height: 18px; flex-shrink: 0; }
-.seat-row-tag {
-  width: 12px; flex-shrink: 0;
-  font-size: 9px; line-height: 1; color: #dcc0a0; text-align: center;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
-}
+/* 「折」「筹」汉字已删：折扣格是方形带左侧色条、筹码格是圆形带色边，
+   形状差异本身就在区分语义，汉字是多余解释。
+   保留 12px 空占位，保证两行色格与上方昵称行严格同列。 */
+.seat-row-tag { width: 12px; flex-shrink: 0; }
 .seat-sq, .seat-coin {
   flex: 1 1 0; min-width: 0; height: 18px;
   display: flex; align-items: center; justify-content: center;
@@ -2150,7 +2172,18 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   border: 1px dashed rgba(255, 205, 130, .55); border-radius: 3px;
   background: rgba(255, 190, 110, .14);
 }
-.seat-res-tag { font-size: 8px; line-height: 1; color: #ffd9a0; }
+/* 「预」改图标：一张迷你卡牌（圆角矩形 + 顶部色带），与右侧数字并排。
+   不再靠一个汉字解释「预留」——卡牌形状本身就是语义。 */
+.seat-res-tag {
+  position: relative; flex-shrink: 0;
+  width: 9px; height: 11px; box-sizing: border-box;
+  border: 1px solid #ffd9a0; border-radius: 2px;
+  background: linear-gradient(180deg, rgba(255, 217, 160, .28), rgba(255, 190, 110, .1));
+}
+.seat-res-tag::before {
+  content: ''; position: absolute; left: 1px; right: 1px; top: 1px; height: 3px;
+  border-radius: 1px; background: #ffd9a0;
+}
 .seat-res-num {
   font-family: Georgia, serif; font-size: 10px; font-weight: 700; line-height: 1;
   color: #ffe0ac; text-shadow: 0 1px 2px #000;
@@ -2545,12 +2578,13 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .sound-switch-label { font-size: 11px; letter-spacing: .5px; color: #e0c69e; }
 .sound-switch.is-off .sound-switch-label { color: #8a8578; }
 
-/* 观战入口：与「加入房间」并列但视觉次要，避免抢主操作 */
+/* 观战入口：与「加入房间」并列但视觉次要，避免抢主操作。
+   提示文案已删（按钮写着「观战」），justify-content 改 flex-end，
+   否则 space-between 只剩一个子元素会贴左，与上方输入框错位。 */
 .spectate-row {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: flex-end;
   gap: 12px; margin-top: 10px;
 }
-.spectate-hint { font-size: 11px; color: #9a9484; letter-spacing: .3px; }
 .spectate-btn { min-width: 72px; height: 38px; line-height: 38px; padding: 0 16px; font-size: 12px; }
 
 /* 观战标识：牌桌左上角常驻。用低饱和金色 + 呼吸点，

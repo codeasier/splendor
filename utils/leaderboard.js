@@ -530,9 +530,9 @@ function rowsVM(entries, myUid, opts) {
     sourceLine: sourceText + (o.updatedAt ? ' · 更新于 ' + o.updatedAt : ''),
     myRankText: myRankText,
     loading: !!o.loading,
-    // 口径要写全：胜率项用了「样本量修正」的胜率（不是表里显示的原始胜率），
-    // 不说明的话，玩家会问「我胜率 100% 为什么不如胜率 70% 的人」。
-    formulaText: '综合分 = 胜率 220 + 最高胜场声望 90 + 场均声望 120 + 场均发展卡 60 + 场均贵族 60 + 回合速度 50 + 活跃度 80（各项归一化后加权）。胜率一项按局数折算可信度：局数少时向 50% 收敛，避免「打一局全胜」直接拿满；表中胜率仍显示真实值。回合速度按每次行动耗时计，90 秒以上记 0 分。',
+    // formulaText 已移除：7 项权重归一化是实现细节，用户只关心名次。
+    // 若将来要加回，只写「综合分由胜率、声望、发展卡、贵族、速度、活跃度加权」
+    // 这种一句话口径，不要贴权重数字。
     updatedText: o.updatedAt ? ('更新于 ' + o.updatedAt) : ''
   };
 }

@@ -1264,8 +1264,8 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
     turnLimitText: timer.text,
     backend: cloud ? '云端同步' : '本机房间',
     backendHint: cloud
-      ? '席位与准备状态实时同步，好友进房后会出现在空席上。'
-      : '未连接云端：好友无法跨设备加入，可把空席改成机器人先开局。',
+      ? '好友进房后会出现在空席上'
+      : '未连接云端，好友无法加入 —— 可把空席改成机器人',
     joinCode: ui.joinCode || '',
     notice: ui.roomNotice || ''
   };
@@ -1435,9 +1435,9 @@ function buildActionShowcase(state, action, actorSeat, mySeat, seq, cardOverride
       mode: 'buy',
       isSelf: isSelf,
       actorName: actorName,
-      badgeText: isBoard ? '✦ 购买发展卡 · 展示入库 ✦' : '✦ 购入预留卡 · 展示入库 ✦',
+      badgeText: isBoard ? '✦ 购买发展卡 ✦' : '✦ 购入预留卡 ✦',
       title: actorName + ' 购入了「' + T.cardName(state.themeId, card) + '」',
-      subtitle: '永久红利 +' + META[card.gem].label + (card.points > 0 ? ' · 声望 +' + card.points : '') + ' · 展示后收入工作台',
+      subtitle: '永久红利 +' + META[card.gem].label + (card.points > 0 ? ' · 声望 +' + card.points : ''),
       card: cardVM(state, card, actorSeat),
       gotGold: false,
       blindBack: false,
@@ -1473,7 +1473,7 @@ function buildActionShowcase(state, action, actorSeat, mySeat, seq, cardOverride
       title: blindBack
         ? (actorName + ' 盲抽预留了第 ' + ['I', 'II', 'III'][lv] + ' 级发展卡')
         : (actorName + ' 预留了「' + T.cardName(state.themeId, card) + '」'),
-      subtitle: (gotGold ? '获得 1 枚黄金万能筹码 · ' : '') + '展示后收入预留卡位',
+      subtitle: gotGold ? '获得 1 枚黄金万能筹码' : '',
       card: cardVM(state, card, actorSeat),
       gotGold: gotGold,
       blindBack: blindBack,
@@ -1541,9 +1541,9 @@ function buildActionShowcase(state, action, actorSeat, mySeat, seq, cardOverride
       mode: 'take',
       isSelf: isSelf,
       actorName: actorName,
-      badgeText: '✦ 拿取宝石筹码 · 展示入库 ✦',
+      badgeText: '✦ 拿取宝石筹码 ✦',
       title: actorName + ' 拿取了 ' + coins.length + ' 枚宝石筹码',
-      subtitle: labels.join(' + ') + ' · 展示后收入工作台筹码槽',
+      subtitle: labels.join(' + '),
       card: null,
       gotGold: false,
       blindBack: false,
@@ -1947,11 +1947,11 @@ function buildViewModel(state, ui, layout, ctx) {
 
   let hint;
   if (nobleChoice && nobleChoice.mine) {
-    hint = '同时满足多张贵族 · 点击弹层中的贵族牌挑选 1 张（+3 声望）';
+    hint = '挑选 1 张贵族（+3 声望)';
   } else if (nobleChoice && nobleChoice.waiting) {
     hint = nobleChoice.seatLabel + ' · ' + nobleChoice.name + ' 正在挑选贵族';
   } else if (needDiscard) {
-    hint = '筹码超过 10 枚 · 点击下方自己的筹码，退还 ' + state.pendingDiscard + ' 枚';
+    hint = '退还 ' + state.pendingDiscard + ' 枚筹码';
   } else if (sel.length > 0) {
     hint = takeError
       ? '已选 ' + selectedText + ' · ' + takeError
@@ -1959,7 +1959,7 @@ function buildViewModel(state, ui, layout, ctx) {
   } else if (ui.toast) {
     hint = ui.toast;
   } else {
-    hint = '绿框＝当即可买　金框＝需黄金补足';
+    hint = '绿框可买　金框需黄金';
   }
 
   // 工作台右下：本次选择 / 待确认摘要（只推演，不改 state）
@@ -1971,12 +1971,12 @@ function buildViewModel(state, ui, layout, ctx) {
   // 四种上下文都要有话说，不能出现空行导致按钮上下跳动
   let pickHint;
   if (!isMyTurn) {
-    pickHint = '等待 ' + E.seatNoOf(state, state.current) + ' 号位行动 · 可查看牌面与库存';
+    pickHint = '等待 ' + E.seatNoOf(state, state.current) + ' 号位行动';
   } else if (needDiscard) {
     // 官方规则允许退同色多枚，文案必须说清「可重复点」，否则玩家会以为点第二次是撤回
-    pickHint = '点自己的筹码加入退还（同色可重复点），攒够 ' + state.pendingDiscard + ' 枚再确认；点「−」撤回';
+    pickHint = '点筹码退还 ' + state.pendingDiscard + ' 枚（可重复点）';
   } else if (pick.mode === 'buy' || pick.mode === 'reserve') {
-    pickHint = pick.goldLine || '卡面气泡为印刷成本，左上角为实付';
+    pickHint = pick.goldLine || '左上角数字为实付';
   } else if (takeError) {
     pickHint = takeError;
   } else if (ui.selectedGems.length) {
@@ -2017,7 +2017,7 @@ function buildViewModel(state, ui, layout, ctx) {
       const w = state.players[state.winner];
       resultTitle = w ? displayName(w, '玩家') + ' 获胜' : '对局结束';
     }
-    resultDetail = '共 ' + state.turnCount + ' 回合 · 声望高者胜，同分发展卡少者靠前';
+    resultDetail = '共 ' + state.turnCount + ' 回合';
     // 排名表：与引擎 computeWinner 同口径（声望降序、同分发展卡少者靠前）
     const order = state.players.map(function (p, i) {
       let cardPts = 0;
@@ -4200,7 +4200,7 @@ Page(withTapSound({
       // 首次入席且从未改过资料：立刻引导取昵称，否则同房间多人全叫「珠宝商」
       if (!that.profile.customized) {
         that.ui.profileDraft = Object.assign({}, that.profile);
-        that.ui.profileNotice = '取个昵称，群里其他人才认得出你（当前默认「珠宝商」）';
+        that.ui.profileNotice = '取个昵称，群里才认得出你';
         that.ui.showProfile = true;
         that.refresh('');
       }
@@ -5481,12 +5481,12 @@ Page(withTapSound({
     if (typeof wx === 'undefined' || !wx.showModal) return;
     wx.showModal({
       title: '清空战绩',
-      content: '只删除本机记录，云端战绩不受影响。确定清空？',
+      content: '本机战绩将被清空，无法恢复。',
       confirmText: '清空',
       success: function (res) {
         if (!res.confirm) return;
         U.clearRecords();
-        that.ui.recordsNotice = '本机战绩已清空';
+        that.ui.recordsNotice = '战绩已清空';
         that.refresh('');
       }
     });
