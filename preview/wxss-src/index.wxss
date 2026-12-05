@@ -2365,36 +2365,9 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   background: #07130f;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif;
 }
-.guild-scenery {
-  position: absolute; left: 0; top: 0; width: 1080px; height: 560px;
-  background-size: 100% 100%; background-repeat: no-repeat;
-  filter: saturate(.58) contrast(1.05) blur(1.2px);
-  transform: scale(1.02);
-}
-.guild-scene-shade {
-  position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(4, 15, 11, .24) 0%, rgba(4, 15, 11, .48) 24%, rgba(5, 17, 12, .92) 100%),
-    linear-gradient(90deg, rgba(5, 15, 12, .45), transparent 38%, rgba(5, 15, 12, .62));
-}
-.guild-header {
-  position: absolute; left: max(26px, env(safe-area-inset-left)); right: max(26px, env(safe-area-inset-right)); top: 10px;
-  height: 44px; display: flex; align-items: center;
-}
-.guild-wordmark { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .guild-brand-gem { width: 25px; height: 25px; filter: drop-shadow(0 3px 5px rgba(2, 12, 9, .45)); }
-.guild-brand-title {
-  font-family: "Songti SC", "STSong", serif; font-size: 27px; font-weight: 700;
-  line-height: 1; letter-spacing: 4px; color: #f4f1e2;
-}
 .guild-brand-divider { width: 1px; height: 22px; margin: 0 14px; background: rgba(219, 229, 211, .3); }
 .guild-brand-subtitle { font-family: "Songti SC", "STSong", serif; font-size: 13px; letter-spacing: 2px; color: #d8d5c5; }
-.guild-online {
-  height: 28px; margin-left: 20px; padding: 0 10px; box-sizing: border-box;
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  border: 1px solid rgba(199, 222, 209, .12); border-radius: 14px;
-  background: rgba(7, 23, 17, .64);
-}
 .guild-online-dot {
   width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
   background: #77c4a3; box-shadow: 0 0 0 3px rgba(119, 196, 163, .1);
@@ -2411,43 +2384,9 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 }
 .guild-online.is-pending .guild-online-num { color: #9ba9a3; }
 .guild-online-label { font-size: 9px; line-height: 1; color: #a7b7b0; }
-.guild-profile {
-  min-width: 188px; height: 46px; margin-left: auto; margin-right: 124px; padding: 4px 10px 4px 4px;
-  display: flex; align-items: center; gap: 9px; box-sizing: border-box;
-  border: 1px solid rgba(211, 229, 218, .18); border-radius: 11px;
-  background: rgba(8, 27, 20, .82);
-  box-shadow: inset 0 1px 0 rgba(238, 247, 240, .05);
-  transition: transform 120ms ease, background-color 120ms ease;
-}
-.guild-avatar-frame {
-  width: 38px; height: 38px; flex-shrink: 0; padding: 2px; box-sizing: border-box;
-  border: 1px solid rgba(212, 177, 119, .56); border-radius: 7px;
-  background: rgba(196, 155, 93, .1);
-}
-.guild-avatar {
-  width: 100%; height: 100%; border-radius: 5px; overflow: hidden;
-  background-size: cover; background-position: center;
-  display: flex; align-items: center; justify-content: center;
-}
 .guild-avatar-img { width: 100%; height: 100%; }
-.guild-avatar-initial { font-size: 17px; font-weight: 700; color: #f4f6ef; text-shadow: 0 2px 5px rgba(4, 12, 10, .7); }
-.guild-player-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.guild-player-name {
-  max-width: 103px; font-size: 13px; font-weight: 650; line-height: 1.1; color: #f1eee0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.guild-player-rank { font-size: 8px; letter-spacing: .7px; color: #b9b29c; }
-.guild-profile-arrow { margin-left: 2px; font-size: 22px; font-weight: 300; line-height: 1; color: #d8d0b9; }
 .guild-pressed { transform: scale(.98); background: rgba(25, 55, 39, .92); }
 
-.guild-modes {
-  position: absolute; left: max(16px, env(safe-area-inset-left)); right: 406px; top: 64px; height: 400px;
-  padding: 15px 18px 17px; box-sizing: border-box; border-radius: 18px;
-  border: 1px solid rgba(166, 190, 175, .28); background: linear-gradient(155deg, rgba(11, 35, 24, .96), rgba(6, 22, 16, .98));
-  box-shadow: inset 0 1px 0 rgba(239, 245, 233, .05), 0 12px 34px rgba(2, 10, 7, .24);
-  animation: guildEnter 360ms ease-out both;
-}
-.guild-modes-head { height: 30px; display: flex; align-items: center; justify-content: space-between; }
 .guild-modes-title {
   font-family: "Songti SC", "STSong", serif; font-size: 25px; font-weight: 700;
   letter-spacing: 1px; line-height: 1; color: #f6f1dc;
@@ -2455,61 +2394,19 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .guild-more { display: flex; align-items: center; gap: 4px; padding: 8px 0 8px 12px; font-size: 9px; color: #c8c0a8; }
 .guild-more-arrow { font-size: 15px; line-height: 1; color: #d9b979; }
 .guild-more-hover { opacity: .7; }
-.guild-modes-grid { display: flex; gap: 14px; height: 338px; margin-top: 12px; }
-.guild-mode-chip {
-  position: relative; flex: 1 1 0; min-width: 0; height: 100%; box-sizing: border-box;
-  display: flex; flex-direction: column; overflow: hidden;
-  border: 1px solid rgba(181, 158, 111, .66); border-radius: 14px;
-  background: linear-gradient(180deg, #123326, #0a2117);
-  box-shadow: 0 8px 20px rgba(2, 12, 8, .2);
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
 .guild-mode-chip.is-active {
   border-color: #b8e6ca;
   box-shadow: 0 0 0 2px rgba(174, 226, 197, .66), 0 10px 24px rgba(2, 12, 8, .25);
 }
-.guild-mode-hover { transform: translateY(-1px); }
-.guild-mode-art { position: relative; width: 100%; height: 194px; flex-shrink: 0; overflow: hidden; background: #10251e; }
 .guild-mode-scene {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
   background-repeat: no-repeat;
 }
 .guild-mode-scene.is-standard { background-size: 262% auto; background-position: 15% 26%; }
 .guild-mode-scene.is-entertainment { background-size: 100% auto; background-position: 50% 58%; }
-.guild-mode-art-shade {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 52px;
-  background: linear-gradient(0deg, #0d291e, rgba(13, 41, 30, 0));
-}
-.guild-mode-check {
-  position: absolute; right: 10px; top: 10px; width: 31px; height: 31px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: #c7ead4; border: 1px solid #edf7ea;
-  box-shadow: 0 3px 8px rgba(3, 16, 10, .3);
-}
-.guild-mode-check text { margin-top: -1px; font-size: 20px; font-weight: 700; line-height: 1; color: #1b3f2c; }
-.guild-mode-copy {
-  flex: 1; min-height: 0; padding: 12px 12px 13px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-}
-.guild-mode-name {
-  font-family: "Songti SC", "STSong", serif; font-size: 24px; font-weight: 700;
-  line-height: 1.1; letter-spacing: 1px; color: #faf2df;
-}
-.guild-mode-ornament { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 7px 0 6px; }
-.guild-mode-ornament text { font-size: 9px; line-height: 1; color: #d5b16d; }
 .guild-mode-line { width: 44px; height: 1px; background: linear-gradient(90deg, transparent, rgba(211, 177, 111, .72)); }
 .guild-mode-ornament .guild-mode-line:last-child { background: linear-gradient(90deg, rgba(211, 177, 111, .72), transparent); }
-.guild-mode-tagline { font-size: 10px; line-height: 1.2; color: #c8c4b1; }
 
-.guild-panel {
-  position: absolute; right: max(16px, env(safe-area-inset-right)); width: 364px; height: 388px; padding: 18px 20px;
-  box-sizing: border-box; display: flex; flex-direction: column;
-  border: 1px solid rgba(171, 195, 180, .34); border-radius: 18px;
-  background: linear-gradient(160deg, rgba(12, 37, 26, .98), rgba(7, 23, 17, .99));
-  box-shadow: 0 16px 38px rgba(2, 10, 7, .28), inset 0 1px 0 rgba(239, 245, 233, .06);
-  animation: guildEnter 380ms 70ms ease-out both;
-}
-.guild-panel-head { display: flex; align-items: center; gap: 12px; }
 .guild-detail-crest {
   width: 54px; height: 54px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
   border: 1px solid rgba(207, 176, 111, .66); border-radius: 50%;
@@ -2517,18 +2414,7 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   box-shadow: inset 0 0 0 3px rgba(5, 19, 13, .7), 0 3px 9px rgba(2, 12, 7, .28);
 }
 .guild-detail-crest-inner { width: 42px; height: 36px; filter: drop-shadow(0 2px 3px rgba(2, 9, 6, .55)); }
-.guild-panel-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.guild-panel-overline { font-size: 8px; letter-spacing: 2.4px; color: #b2ad97; }
-.guild-panel-title {
-  font-family: "Songti SC", "STSong", serif; font-size: 28px; font-weight: 700;
-  line-height: 1.05; letter-spacing: 1px; color: #f8f1de;
-}
-.guild-detail-rule { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; }
-.guild-detail-rule text { font-size: 9px; line-height: 1; color: #d0ad6c; }
 .guild-detail-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(180, 196, 178, .3), transparent); }
-.guild-panel-subtitle { min-height: 26px; font-size: 9.5px; line-height: 1.35; color: #aeb9ab; }
-.guild-config-row { display: flex; align-items: center; gap: 12px; margin-top: 11px; }
-.guild-config-label { flex-shrink: 0; font-size: 11px; letter-spacing: .5px; color: #d5d1bd; }
 /* 声音开关：与既有配置行同高，两枚并排。开/关只靠描边与亮度区分，
    不用颜色（这套界面整体是低饱和古金，突然冒出一个绿色按钮会很跳）。 */
 .sound-switches { flex: 1; min-width: 0; display: flex; gap: 8px; }
@@ -2612,91 +2498,19 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
    小丑框出现时放行 overflow；头像本身仍有 border-radius 收边，不会露直角。 */
 .lb-avatar.avatar-frame-clown,
 .rank-avatar.avatar-frame-clown { overflow: visible; }
-.guild-count-pick {
-  flex: 1; min-width: 0; height: 44px; padding: 3px; box-sizing: border-box;
-  display: flex; align-items: stretch; gap: 3px;
-  border: 1px solid rgba(190, 203, 191, .28); border-radius: 9px; background: rgba(5, 20, 13, .42);
-}
-.guild-count-option {
-  flex: 1; min-width: 0; border-radius: 6px; display: flex; align-items: center; justify-content: center;
-  font-size: 11px; color: #c8cdc0;
-}
 .guild-count-option.is-active {
   color: #14301f; font-weight: 700;
   background: linear-gradient(180deg, #d9f1df, #b7dec7);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .56);
 }
-.guild-quick {
-  height: 82px; margin-top: 18px; padding: 12px 14px 12px 20px; box-sizing: border-box;
-  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
-  border: 1px solid rgba(237, 246, 238, .56); border-radius: 11px;
-  background: linear-gradient(135deg, #d8efdc, #b9dac4);
-  box-shadow: 0 7px 18px rgba(3, 13, 10, .22), inset 0 1px 0 rgba(255, 255, 255, .62);
-  transition: transform 120ms ease, box-shadow 120ms ease;
-}
-.guild-quick-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.guild-quick-title {
-  font-family: "Songti SC", "STSong", serif; font-size: 24px; font-weight: 700;
-  line-height: 1; letter-spacing: .5px; color: #0d2b1b;
-}
-.guild-quick-sub { font-size: 8.5px; line-height: 1; letter-spacing: .2px; color: #3b5f48; white-space: nowrap; }
-.guild-quick-arrow {
-  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  background: #193b28; color: #e7f0e7; box-shadow: 0 3px 8px rgba(20, 49, 36, .2);
-}
-.guild-quick-arrow text { margin-top: -2px; font-size: 23px; font-weight: 400; line-height: 1; }
-.guild-quick-pressed { transform: scale(.985); box-shadow: 0 3px 9px rgba(3, 13, 10, .2); }
-.guild-room-actions { display: flex; gap: 10px; margin-top: 10px; }
-.guild-action {
-  flex: 1; min-width: 0; height: 58px; padding: 0 10px; box-sizing: border-box;
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  border: 1px solid rgba(198, 209, 197, .29); border-radius: 10px;
-  background: rgba(20, 45, 31, .54);
-  transition: transform 120ms ease, background-color 120ms ease;
-}
-.guild-action .guild-icon { width: 23px; height: 23px; opacity: .9; }
-.guild-action text { font-size: 12px; font-weight: 550; line-height: 1.2; color: #e4e5d8; white-space: nowrap; }
-.guild-action-pressed { transform: translateY(1px); background: rgba(119, 196, 163, .12); }
-.guild-icon { width: 28px; height: 28px; flex-shrink: 0; background-size: 100% 100%; background-repeat: no-repeat; }
 
-.guild-nav {
-  position: absolute; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-  bottom: calc(12px + env(safe-area-inset-bottom)); height: 74px; padding: 5px 8px; box-sizing: border-box;
-  display: flex; align-items: center; border: 1px solid rgba(168, 190, 175, .28); border-radius: 16px;
-  background: linear-gradient(180deg, rgba(10, 30, 21, .97), rgba(6, 20, 14, .98));
-  box-shadow: 0 -8px 28px rgba(4, 12, 10, .18), inset 0 1px 0 rgba(238, 245, 235, .04);
-}
-.guild-nav-item {
-  position: relative; flex: 1; min-width: 0; height: 64px; border-radius: 11px;
-  display: flex; align-items: center; justify-content: center; gap: 9px;
-  transition: background-color 120ms ease, transform 120ms ease;
-}
-.guild-nav-item + .guild-nav-item::before {
-  content: ''; position: absolute; left: -4px; top: 14px; bottom: 14px; width: 1px;
-  background: rgba(188, 201, 187, .15);
-}
-.guild-nav-item .guild-icon { width: 23px; height: 23px; opacity: .9; }
-.guild-nav-item text { font-family: "Songti SC", "STSong", serif; font-size: 13px; font-weight: 600; color: #e2ddc7; white-space: nowrap; }
-.guild-nav-hover { background: rgba(119, 196, 163, .1); transform: translateY(1px); }
 .guild-nav .guild-icon-text { color: #d6b676; text-shadow: none; }
-.guild-nav .guild-nav-badge {
-  right: calc(50% - 38px); top: 5px; min-width: 15px; height: 15px; padding: 0 4px;
-  color: #10251b; background: #9fd3b8; border: 1px solid #c5e3d1; box-shadow: none;
-  font-size: 9px;
-}
-.guild-notice {
-  position: absolute; left: 50%; bottom: 94px; max-width: 540px; padding: 9px 16px; box-sizing: border-box;
-  transform: translateX(-50%); border: 1px solid rgba(177, 213, 193, .24); border-radius: 18px;
-  background: rgba(17, 38, 31, .96); color: #e1ebe3; font-size: 11px; line-height: 16px; text-align: center;
-  box-shadow: 0 7px 20px rgba(3, 12, 9, .24); pointer-events: none; z-index: 4;
-}
 @keyframes guildEnter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .guild-modes, .guild-panel, .guild-online-dot { animation: none; }
-  .guild-profile, .guild-mode-chip, .guild-quick, .guild-action, .guild-nav-item { transition: none; }
 }
 
 /* 战绩弹层 */
@@ -2771,13 +2585,8 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75), 0 0 10px rgba(243, 198, 108, .35), 0 3px 6px rgba(0, 0, 0, .55);
 }
 .guild-overlay { background: rgba(13, 7, 10, .72); }
-.guild-dialog { width: 490px; padding: 24px 28px; border-color: #cda760; }
 .guild-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.guild-dialog-close { position: relative; width: 32px; height: 32px; line-height: 30px; text-align: center; font-size: 27px; color: #dfc292; }
-.guild-dialog-close::after { content: ''; position: absolute; left: -6px; right: -6px; top: -6px; bottom: -6px; }
 .guild-config { display: flex; flex-direction: column; gap: 18px; padding: 26px 0 22px; }
-.guild-config-row { display: flex; align-items: center; gap: 16px; }
-.guild-config-label { flex: 0 0 64px; font-size: 13px; color: #e0c69e; }
 .guild-config-options { flex: 1; min-width: 0; display: flex; gap: 8px; }
 .guild-config .count-chip { min-width: 0; padding: 10px 0; }
 /* 快速开始的人数选择：三张大卡，直接点即开局。
@@ -2811,7 +2620,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   border: 1px solid rgba(226, 190, 126, .35); background: rgba(9, 9, 13, .3);
 }
 .timer-chip.is-active { color: #2a1807; border-color: #f4d48d; background: linear-gradient(180deg, #ffe4a1, #c89238); }
-.guild-config-note { font-size: 12px; line-height: 1.6; color: #c5a97e; }
 .guild-config .guild-join-input { flex: 1; min-width: 0; width: 0; height: 43px; box-sizing: border-box; font-size: 16px; letter-spacing: 4px; }
 .home-notice { font-size: 12px; line-height: 1.7; color: #ffcc99; }
 
@@ -2964,17 +2772,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   text-shadow: 0 2px 3px rgba(0, 0, 0, .85);
 }
 /* 在线好友数：压在「好友」文字右上，不占布局宽度 */
-.guild-nav-badge {
-  position: absolute; right: 22%; top: 6px;
-  min-width: 17px; height: 17px; padding: 0 4px;
-  border-radius: 9px;
-  display: flex; align-items: center; justify-content: center;
-  font-family: Georgia, serif; font-size: 11px; font-weight: 700; line-height: 1;
-  color: #2b1504;
-  background: linear-gradient(180deg, #ffe39a, #c78f2a);
-  border: 1px solid rgba(255, 248, 220, .9);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, .6);
-}
 
 .friends-dialog { width: 620px; max-height: 470px; display: flex; flex-direction: column; }
 .friends-add { display: flex; gap: 8px; margin-top: 12px; flex-shrink: 0; }
