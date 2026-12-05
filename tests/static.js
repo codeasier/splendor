@@ -1156,4 +1156,104 @@ while ((qm = reqRe.exec(pageJs)) !== null) {
 }
 ok('页面 require 路径有效');
 
+// 结算后「再来一局」= 谁点谁回房间并自动准备（各自决定去留）。
+// 三条约束缺一不可：
+//   · backToLobby 只写自己的席位，不得整桌重置（否则等于房主替全桌决定）
+//   · 必须校验 gameOver（对局中误触会整桌回房间，那属于重开投票的范畴）
+//   · 结算时必须把全桌 ready 清成 false（beginRoomGame 开局时全写 true，
+//     不清则停在结算画面的人 ready 仍为 true，房主可绕过 allSettled 直接开局）
+{
+  const fails = [];
+  const fn = /backToLobby\([^)]*\)\s*\{([\s\S]*?)\n  \},/.exec(pageJs);
+  if (!fn) {
+    fails.push('未找到 backToLobby 方法体');
+  } else {
+    const body = fn[1];
+    if (!/!fromVote && !\(st && st\.gameOver\)/.test(body)) {
+      fails.push('backToLobby 必须校验 gameOver（且只拦结算入口）：对局中误触会让整桌被拉回房间');
+    }
+    // 投票收口必须传 true：牌局未结束时 gameOver 校验会把它拦住（真回归）
+    const vote = /checkResetVotePassed\(\)\s*\{([\s\S]*?)\n  \},/.exec(pageJs);
+    if (!vote) {
+      fails.push('未找到 checkResetVotePassed 方法体');
+    } else if (!/backToLobby\(true\)/.test(vote[1])) {
+      fails.push('checkResetVotePassed 必须传 backToLobby(true)：投票通过时牌局未结束，否则会被 gameOver 校验拦住');
+    }
+    if (!/cloudSetSeat\(/.test(body)) {
+      fails.push('backToLobby 必须用 cloudSetSeat 只写自己的席位');
+    }
+    // 结算分支只能置自己 ready；整桌重置只允许出现在 fromVote 分支里
+    const voteBranch = /if \(fromVote\) \{([\s\S]*?)\n      return;\n    \}/.exec(body);
+    if (!voteBranch) {
+      fails.push('backToLobby 必须保留 fromVote 分支：投票通过时牌局未结束，全员要一起回房间');
+    } else {
+      if (!/cloudResetRoom\(/.test(voteBranch[1])) {
+        fails.push('fromVote 分支必须调 cloudResetRoom 整桌重置 + 写回大厅标记');
+      }
+      if (!/ready:\s*i === 0 \|\| !!s\.isAI/.test(voteBranch[1])) {
+        fails.push('fromVote 分支必须整桌清空 ready（房主与机器人恒就绪）');
+      }
+    }
+    const settleBranch = body.slice(body.indexOf('// 结算后：只置自己为已准备'));
+    if (/cloudResetRoom\(/.test(settleBranch)) {
+      fails.push('结算分支不得调 cloudResetRoom：那是整桌重置，与「各自决定去留」相悖');
+    }
+    if (/ready:\s*i === 0 \|\| !!s\.isAI/.test(settleBranch)) {
+      fails.push('结算分支不得整桌重置 ready：只能置自己为 true');
+    }
+    if (!/resolveMySeat\(/.test(body)) {
+      fails.push('backToLobby 必须用 resolveMySeat 取席位，不能沿用可能过期的 mySeat');
+    }
+    if (!/_spectating/.test(body)) {
+      fails.push('backToLobby 必须单独处理观战者（无席位，不能写云端）');
+    }
+  }
+  // 结算清空 ready：只清真人，房主与机器人保持 true
+  const clr = /clearReadyOnFinish\(\)\s*\{([\s\S]*?)\n  \},/.exec(pageJs);
+  if (!clr) {
+    fails.push('缺少 clearReadyOnFinish：结算后 ready 仍是开局时的 true，房主可绕过 allSettled');
+  } else {
+    if (!/ready:\s*i === 0/.test(clr[1])) {
+      fails.push('clearReadyOnFinish 必须保留 0 号席（房主）为 true');
+    }
+    if (!/isAI/.test(clr[1])) {
+      fails.push('clearReadyOnFinish 不得清机器人席位');
+    }
+    if (!/cloudUpdateSeats\(/.test(clr[1])) {
+      fails.push('clearReadyOnFinish 必须把清空后的席位写回云端');
+    }
+    // 方法存在不等于被调用：结算记账必须真的调它
+    const calls = (pageJs.match(/this\.clearReadyOnFinish\(\)/g) || []).length;
+    if (calls < 1) {
+      fails.push('clearReadyOnFinish 必须被结算记账调用（' + calls + ' 处），否则 ready 永远停在开局时的 true');
+    }
+  }
+  // 已结算的房间不能被拉回牌桌：status 仍是 playing，必须先拉快照判 gameOver
+  const live = /enterCloudGameIfLive\(code, ownerUid\)\s*\{([\s\S]*?)\n  \},/.exec(pageJs);
+  if (!live) {
+    fails.push('缺少 enterCloudGameIfLive：结算后 status 仍为 playing，会把人拉回已结束的牌桌');
+  } else {
+    if (!/cloudPullGame\(/.test(live[1])) {
+      fails.push('enterCloudGameIfLive 必须拉快照判 gameOver（房间行不带牌局状态）');
+    }
+    if (!/gameOver/.test(live[1])) {
+      fails.push('enterCloudGameIfLive 必须判 gameOver');
+    }
+    if (!/enterCloudGame\(\)/.test(live[1])) {
+      fails.push('enterCloudGameIfLive 在快照存活时必须进场');
+    }
+  }
+  // 轮询的 status==='playing' 分支必须走 IfLive，不能直接进牌桌
+  const directEnter = (pageJs.match(/status === 'playing'[\s\S]{0,80}?enterCloudGame\(\)/g) || []);
+  if (directEnter.length) {
+    fails.push('status===playing 分支不得直接 enterCloudGame（' + directEnter.length + ' 处），必须走 enterCloudGameIfLive');
+  }
+  // resultWait 那套「等房主」提示已随 B 方案删除，不应复活
+  if (/resultWait|result-wait/.test(pageJs)) {
+    fails.push('resultWait 已随「各自回房间」方案删除，不应复活');
+  }
+  if (fails.length) { fails.forEach(fail); }
+  else ok('再来一局 · 各自回房间自动准备 / 只写己席 / 校验 gameOver / 结算清 ready / 已结算不拉回牌桌');
+}
+
 if (!process.exitCode) console.log('ALL STATIC CHECKS PASSED');

@@ -308,6 +308,11 @@ async function main() {
     page.data.nobleChoice.options.forEach(function (view) {
       assert.equal(view.title, T.nobleTitle(id, page.state.nobles.find(function (noble) { return noble.id === view.id; })));
     });
+    // 对局中点「再来一局」必须被拒绝：那属于重开投票的范畴，一次误触不能毁掉一局
+    page.onRestart();
+    assert.equal(page.data.screen, 'game', '未结算时再来一局必须留在牌桌');
+    // 结算后才放行：谁点谁回房间并自动准备
+    page.state.gameOver = true;
     page.onRestart();
     assert.equal(page.data.screen, 'room');
     assert.equal(page.data.themeId, id);

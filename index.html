@@ -17135,6 +17135,32 @@ Page(withTapSound({
     this.publishLeaderboard(rec);
     // 胜负音效放在记账之后：确认这一局真的入账了才响，避免重连撞旧快照时误响
     Sound.play(st.winner === seat ? 'win' : (st.winner === -2 ? 'noble' : 'lose'));
+    this.clearReadyOnFinish();
+  },
+
+  /**
+   * 结算时把全桌 ready 清回 false，让「谁回到房间谁自动准备」成立。
+   *
+   * beginRoomGame 开局时把所有席位写成 ready=true，结算后没有任何地方改它。
+   * 不清的话，还停在结算画面的人 ready 仍是 true，房主的「开始牌局」会被
+   * allSettled 直接放行 —— 等于没等他们回来，与「各自决定去留」相悖。
+   *
+   * 由结算记账的那台设备写（_resultRecorded + gameId 双重幂等），全桌只有一个
+   * 写入者，不存在并发。CAS 冲突就放弃：下一轮结算记账会重试，且清 ready 本身
+   * 幂等，晚一轮不影响正确性。
+   */
+  clearReadyOnFinish() {
+    if (this.mode !== 'room' || !this.room || !R.hasCloud() || !this._cloudCode) return;
+    const seats = (this.room.seats || []).map(function (s, i) {
+      if (!s || s.isAI) return s;
+      // 0 号席是房主：房主恒视为已准备（见 roomScreenVM），保持 true 免得它自己被拦
+      return Object.assign({}, s, { index: i, ready: i === 0 });
+    });
+    const that = this;
+    R.cloudUpdateSeats(this._cloudCode, seats, this._roomVersion || 1).then(function (res) {
+      if (that._unloaded || !res.ok) return;
+      that._roomVersion = res.version;
+    }).catch(function () { /* 下一轮结算记账会重试 */ });
   },
 
   /**
@@ -17519,7 +17545,8 @@ Page(withTapSound({
     const key = String(v.id || '');
     if (this._resetVoteHandled === key) return false;
     this._resetVoteHandled = key;
-    this.backToLobby();
+    // 牌局未结束就被作废，走「整桌重置」那条路，不能用结算后那套各自回房间
+    this.backToLobby(true);
     return true;
   },
 
@@ -18497,6 +18524,35 @@ Page(withTapSound({
     }
   },
 
+  /**
+   * 房间 status 是 playing 时决定是否进牌桌。
+   *
+   * 结算后房间行的 status 仍是 playing（只有房主解散才写 ended），而本机可能
+   * 已经点「再来一局」回到房间层 —— 此时直接 enterCloudGame 会把一副已结束的
+   * 牌局再画一遍。房间行不带牌局状态，所以拉一次快照判 gameOver：已结算就留在
+   * 房间层等重开，新局才进场。
+   *
+   * 快照读失败时按「活着」处理：宁可多进一次牌桌，也不要因为一次网络抖动把
+   * 正在对局的玩家关在房间层外。
+   */
+  enterCloudGameIfLive(code, ownerUid) {
+    const that = this;
+    R.cloudPullGame(code).then(function (g) {
+      if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid) return;
+      if (g.ok && g.state && g.state.gameOver) {
+        // 只在第一次发现时提示，避免每轮轮询都刷一遍
+        const gid = String(g.state.gameId || '');
+        if (that._lastOverGameId !== gid) {
+          that._lastOverGameId = gid;
+          that.ui.roomNotice = '上一局已结束，等所有人回来后重新开始';
+          that.refresh('');
+        }
+        return;
+      }
+      that.enterCloudGame();
+    }).catch(function () { that.enterCloudGame(); });
+  },
+
   /** 房主开局后，其他设备轮询到 status=playing 时切入牌桌 */
   enterCloudGame() {
     if (this._enteringGame) return;
@@ -18894,7 +18950,7 @@ Page(withTapSound({
           const changedSp = force || res.version !== that._roomVersion;
           that._roomVersion = res.version;
           that.room = Object.assign({}, that.room, res.room, { mode: 'room' });
-          if (res.room.status === 'playing') { that.enterCloudGame(); return; }
+          if (res.room.status === 'playing') { that.enterCloudGameIfLive(code, ownerUid); return; }
           if (changedSp) that.refresh('');
           return;
         }
@@ -18915,9 +18971,11 @@ Page(withTapSound({
         that._roomVersion = res.version;
         that.room = Object.assign({}, that.room, res.room, { mode: 'room' });
         if (res.room.status === 'playing') {
-          that.enterCloudGame();
+          that.enterCloudGameIfLive(code, ownerUid);
           return;
         }
+        // 房间回到 lobby 说明房主开过新局或房间被重置：清掉「已结算」标记
+        if (res.room.status === 'lobby') that._lastOverGameId = '';
         // 席位回收：任意在场设备都可以尝试执行。
         // 旧实现限定房主，但房主掉线时没有任何设备在跑 JS —— 回收永远不会被触发，
         // 掉线者的席位会被永久占住。CAS 抢写天然防并发：同一版本只有一个设备能写成功，
@@ -19542,7 +19600,7 @@ Page(withTapSound({
         that.saveSession();
         that.startCloudPolling();
         that.refresh('');
-        if (res.room.status === 'playing') that.enterCloudGame();
+        if (res.room.status === 'playing') that.enterCloudGameIfLive(code, ownerUid);
         return;
       }
       if (!res.ok && res.error === '云端未找到该房间') return that.createCloudRoom();
@@ -20035,6 +20093,8 @@ Page(withTapSound({
 
   beginRoomGame() {
     this.clearTimer();
+    // 新一局开始：清掉「上一局已结算」标记，否则旧 gameId 会挡住本局进场
+    this._lastOverGameId = '';
     const seats = (this.room.seats || []).map(function (s, i) {
       return Object.assign({}, s, { index: i, ready: true });
     });
@@ -20106,21 +20166,33 @@ Page(withTapSound({
     });
   },
 
-  /** 一局结束后回大厅：房主重置房间，其他人等房主重开 */
-  backToLobby() {
+  /**
+   * 回房间层。两条入口，语义不同：
+   *
+   *   · 结算后点「再来一局」（默认）：谁点谁回房间并自动准备，各自决定去留。
+   *     只写自己的席位，其他人仍留在结算画面看排名；房主的「开始牌局」由
+   *     canStart（allSettled）天然拦住 —— 还有人没回来时他们 ready 仍是 false。
+   *
+   *   · 重开投票全员通过（fromVote=true）：牌局**没结束**就被作废，全员必须
+   *     一起回房间重新准备。此时由房主整桌重置 + 写回大厅标记，其他人靠轮询
+   *     收到 state.lobby 同步退回。
+   *
+   * @param {boolean} [fromVote] 是否由重开投票收口触发
+   */
+  backToLobby(fromVote) {
     this.clearTimer();
     this.resetTurnUI();
-    if (this.mySeat !== 0) {
-      const vm = roomScreenVM(this.ui, this.room, this.profile, this.mySeat, this._avatars || {});
-      this.ui.roomNotice = '等房主回到房间并重新开局（' + vm.joinedHumans + ' 人已加入）';
-      this.refresh('');
+    // 对局中只允许投票收口这条路进来：结算弹层的「再来一局」不能在对局中途
+    // 把整桌拉回房间（那属于重开投票的范畴），否则一次误触就毁掉一局。
+    const st = this.state;
+    if (!fromVote && !(st && st.gameOver)) {
+      this.refresh('牌局还没结束，不能回到房间');
       return;
     }
-    const seats = (this.room.seats || []).map(function (s, i) {
-      return Object.assign({}, s, { index: i, ready: i === 0 || !!s.isAI });
-    });
-    this.room.seats = seats;
-    this.room.status = 'lobby';
+    const seat = this.resolveMySeat(this.room && this.room.seats);
+    const spectating = this._spectating || seat < 0;
+    if (!spectating) this.mySeat = seat;
+
     this.state = null;
     this.ui.screen = 'room';
     this.ui.selectedGems = [];
@@ -20129,22 +20201,56 @@ Page(withTapSound({
     this.ui.showReserved = false;
     this.ui.showPlayerDetail = false;
     this.ui.showLobby = false;
-    this.refresh('回到房间，等所有玩家准备后重新开始');
+    if (spectating) {
+      this.refresh('已回到房间，继续观战');
+      this.saveSession();
+      this.startCloudPolling();
+      return;
+    }
+    if (fromVote) {
+      // 投票收口：整桌重置，所有人 ready 清空（房主与机器人恒就绪），回大厅重新准备
+      const seats = (this.room.seats || []).map(function (s, i) {
+        return Object.assign({}, s, { index: i, ready: i === 0 || !!s.isAI });
+      });
+      this.room.seats = seats;
+      this.room.status = 'lobby';
+      this.refresh('投票通过，回到房间重新准备');
+      this.saveSession();
+      if (!R.hasCloud()) return;
+      const that = this;
+      R.cloudResetRoom(this._cloudCode, seats, this._roomVersion || 1).then(function (res) {
+        if (that._unloaded) return;
+        if (res.ok) {
+          that._roomVersion = res.version;
+          that._cloudVersion = 0;
+          return;
+        }
+        // 房间行已回 lobby，但牌局标记没写上：其他设备收不到「回大厅」信号。
+        // 房主这边必须把版本号同步上，否则下一轮 pollCloud 会因房间行
+        // status==='playing' 的旧缓存把本地重新拉回已结束的牌桌。
+        if (res.version) that._roomVersion = res.version;
+        if (!res.offline) {
+          that.ui.roomNotice = res.error || '回大厅同步失败';
+          that.refresh('');
+        }
+      });
+      this.startCloudPolling();
+      return;
+    }
+    // 结算后：只置自己为已准备，本地先反映再写云端
+    const mine = this.room && this.room.seats && this.room.seats[seat];
+    if (mine) mine.ready = true;
+    this.refresh('已准备，等所有人回来后由房主开始');
     this.saveSession();
     if (!R.hasCloud()) return;
     const that = this;
-    R.cloudResetRoom(this._cloudCode, seats, this._roomVersion || 1).then(function (res) {
-      if (res.ok) {
-        that._roomVersion = res.version;
-        that._cloudVersion = 0;
-        return;
-      }
-      // 房间行已回 lobby，但牌局标记没写上：其他设备收不到「回大厅」信号。
-      // 房主这边必须把版本号同步上，否则下一轮 pollCloud 会因房间行
-      // status==='playing' 的旧缓存把本地重新拉回已结束的牌桌。
-      if (res.version) that._roomVersion = res.version;
+    R.cloudSetSeat(this._cloudCode, seat, { ready: true }).then(function (res) {
+      if (that._unloaded) return;
+      if (res.ok) { that._roomVersion = res.version; return; }
+      // 冲突时让下一轮轮询把真实席位拉回来，不在这里重试
+      if (res.conflict) { that.pollCloud(true); return; }
       if (!res.offline) {
-        that.ui.roomNotice = res.error || '回大厅同步失败';
+        that.ui.roomNotice = res.error || '准备状态同步失败';
         that.refresh('');
       }
     });
