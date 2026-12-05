@@ -959,12 +959,14 @@
         <view class="room-code-block">
           <text class="room-code-label">房间号</text>
           <text class="room-code-big">{{roomScreen.code}}</text>
-          <text class="room-backend">{{roomScreen.backend}}</text>
         </view>
+        <!-- 顶部只留三件事：准备进度、主题名、连接是否异常。
+             已删：房间号下方「本机房间/云端同步」（内部状态）、「本房间固定」
+             （废话）、「回合计时 X 秒」（底部 chip 已选中表达）。 -->
         <view class="room-status-block">
           <text class="room-status-main">{{roomScreen.statusText}}</text>
-          <text class="room-theme">主题 · {{roomScreen.themeName}} · 本房间固定</text>
-          <text class="room-status-sub">回合计时 {{roomScreen.turnLimitText}} · {{roomScreen.backendHint}}</text>
+          <text class="room-theme">{{roomScreen.themeName}}</text>
+          <text wx:if="{{roomScreen.connectionError}}" class="room-status-sub is-error">{{roomScreen.connectionError}}</text>
         </view>
         <view class="btn room-leave" bindtap="onLeaveRoom">离开房间</view>
       </view>
@@ -990,21 +992,24 @@
           <view class="room-seat-state {{item.ready ? 'is-ok' : (item.empty ? 'is-wait' : 'is-pending')}}">
             <text>{{item.stateText}}</text>
           </view>
-          <view wx:if="{{item.canToggleBot}}" class="room-seat-action"
-                catchtap="onRoomToggleBot" data-index="{{item.index}}">{{item.seatAction}}</view>
+          <!-- 「设为机器人 / 取消机器人」改图标：机器人头像 + ＋/×。
+               空席头像上已有「+」，这里用同一套符号语言，不再写一行汉字。 -->
+          <view wx:if="{{item.canToggleBot}}" class="room-seat-action {{item.isBot ? 'is-bot-on' : ''}}"
+                catchtap="onRoomToggleBot" data-index="{{item.index}}">
+            <view class="robot-logo-icon"></view>
+            <text class="room-seat-action-sign">{{item.isBot ? '×' : '+'}}</text>
+          </view>
           <view wx:if="{{item.canKick}}" class="room-seat-action is-kick"
                 catchtap="onRoomKick" data-index="{{item.index}}">移出</view>
         </view>
       </view>
 
-      <view class="room-tip {{roomScreen.canStart ? 'is-ok' : ''}}">{{roomScreen.tip}}</view>
 
       <view class="room-bottom">
         <view class="room-invite">
           <button class="btn share-btn" open-type="share">分享到群</button>
           <view class="btn" bindtap="onOpenFriends">邀请好友</view>
           <view class="btn" bindtap="onCopyRoomCode">复制房间号</view>
-          <text class="invite-tip">好友点分享卡片即可入席</text>
         </view>
         <view wx:if="{{roomScreen.isHost}}" class="room-counts">
           <text class="room-counts-label">人数</text>

@@ -1188,10 +1188,16 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
       joined: joined,
       ready: ready,
       empty: !joined && !isBot,
-      label: isHost ? '房主' : (isBot ? '机器人' : '席位 ' + (i + 1) + (isSelf ? ' · 你' : '')),
+      label: isHost ? '房主' : (isBot ? '机器人' : (isSelf ? '你' : '席位 ' + (i + 1))),
+      // 空席不再写「等待好友」：下方 stateText 已经是「空席」，两处同义。
+      // 空席的 name 留空，头像上的「+」已经表达了「可加入」。
+      // 空席不显示名字：席位数据里自带 name「等待加入」，但下方 stateText
+      // 已经是「空席」，两处同义。头像上的「+」已表达「可加入」。
+      // 注意用 empty 判断而不是靠 displayName 的 fallback —— room.js 造席位时
+      // 就把 name 写成了「等待加入」，fallback 兜不住。
       name: isSelf
         ? displayName(profile, '珠宝商')
-        : displayName(s, isBot ? '机器人 ' + (i + 1) : '等待好友'),
+        : (!joined && !isBot ? '' : displayName(s, isBot ? '机器人 ' + (i + 1) : '')),
       initial: String(isSelf
         ? displayName(profile, '珠宝商')
         : displayName(s, isBot ? '机器人' : '+')).slice(0, 1),
@@ -1203,9 +1209,10 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
       frameClass: isSelf
         ? frameOf(profile && profile.uid, displayName(profile, '珠宝商'))
         : frameOf(s.uid, displayName(s, '')),
+      // 状态文案只说状态，不重复身份：label 已经写了「房主」，
+      // 空席的 name 现在留空（见上方 name 字段注释）。
       stateText: isBot ? '已就绪'
-        : (isHost ? '房主 · 已就绪'
-          : (ready ? '已准备' : (joined ? '未准备' : '空席'))),
+        : (ready ? '已就绪' : (joined ? '未准备' : '空席')),
       canReady: !isHost && !isBot && joined && isSelf,
       // 房主可以点空席加机器人、点机器人席位撤掉；已入席的真人席位不动
       canToggleBot: amHost && !isSelf && (isBot || !joined),
@@ -1248,12 +1255,10 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
     startLabel: isHost
       ? (allSettled ? '开始牌局' : '等待玩家准备')
       : (mySeatData.ready ? '已准备 · 等房主开始' : '准备后等房主开始'),
-    statusText: '已加入 ' + joinedHumans + ' 人 · 已准备 ' + readyCount + '/' + total,
-    tip: allSettled
-      ? '全员已就绪，房主可以开始牌局'
-      : (waitingReady > 0
-        ? '还有 ' + waitingReady + ' 位玩家未准备'
-        : '还有 ' + emptyCount + ' 个空席位：点席位即可安排机器人，或等好友用房间号加入'),
+    statusText: '已准备 ' + readyCount + '/' + total,
+    // tip 已从界面删除：准备进度由顶部「已准备 x/y」和开始按钮文案表达，
+    // 空席操作由席位卡上的按钮表达。字段保留为空串防 undefined。
+    tip: '',
     counts: (function () {
       return [2, 3, 4].map(function (n) {
         return { n: n, label: n + ' 人', active: total === n };
@@ -1263,9 +1268,9 @@ function roomScreenVM(ui, room, profile, mySeat, avatars) {
     turnLimit: timer.value,
     turnLimitText: timer.text,
     backend: cloud ? '云端同步' : '本机房间',
-    backendHint: cloud
-      ? '好友进房后会出现在空席上'
-      : '未连接云端，好友无法加入 —— 可把空席改成机器人',
+    // 连接异常只说「连接异常」：原来那句「未连接云端，好友无法加入 ——
+    // 可把空席改成机器人」在解释后果和替代方案，用户要的是知道坏了。
+    connectionError: cloud ? '' : '连接异常',
     joinCode: ui.joinCode || '',
     notice: ui.roomNotice || ''
   };

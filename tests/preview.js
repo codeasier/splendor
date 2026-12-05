@@ -776,7 +776,9 @@ click('onCreateRoom');
 assert(a.page.data.screen === 'room', '创建房间进入房间界面');
 const roomHtml = a.host.innerHTML;
 assert(roomHtml.indexOf('房间号') > 0, '房间界面应显示房间号');
-assert(roomHtml.indexOf('已加入') > 0 && roomHtml.indexOf('已准备') > 0, '房间界面应显示加入与准备人数');
+// 「已加入 N 人」已删（席位卡直接可见），只留准备进度。
+assert(roomHtml.indexOf('已准备') > 0, '房间界面应显示准备进度');
+assert(roomHtml.indexOf('已加入 ') < 0, '不应重复显示加入人数');
 assert(roomHtml.indexOf('等待玩家准备') > 0, '有未就绪席位时房主不可开始');
 assert(roomHtml.indexOf('data-catchtap="onRoomToggleBot"') > 0, '空席应可改成机器人');
 assert(roomHtml.indexOf('data-tap="onRoomSeatTap"') > 0, '整张席位卡应可点选');
@@ -788,8 +790,10 @@ a.page.room.seats[1] = Object.assign({}, origSeat1, {
 });
 a.page.refresh('');
 const guestHtml = a.host.innerHTML;
-assert(guestHtml.indexOf('已加入 2 人 · 已准备 1/3') > 0, '应实时显示已加入 2 人 / 已准备 1/3');
-assert(guestHtml.indexOf('还有 1 位玩家未准备') > 0, '应提示还有 1 位玩家未准备');
+assert(guestHtml.indexOf('已准备 1/3') > 0, '应实时显示已准备 1/3');
+// room-tip 整行已删：未准备状态由席位卡的「未准备」标签和顶部「已准备 x/y」表达。
+assert(guestHtml.indexOf('还有 1 位玩家未准备') < 0, '不应再有一整行文字提示');
+assert(guestHtml.indexOf('未准备') > 0, '席位卡应标出未准备');
 assert(guestHtml.indexOf('未准备') > 0, '席位胶囊应显示「未准备」');
 assert(guestHtml.indexOf('群友乙') > 0, '席位应显示好友昵称');
 assert(guestHtml.indexOf('等待玩家准备') > 0, '有人未准备时开始按钮不可用');
@@ -799,8 +803,9 @@ assert(guestHtml.indexOf('data-catchtap="onRoomToggleBot"') > 0, '剩余空席�
 a.page.room.seats[1].ready = true;
 a.page.refresh('');
 const readyHtml = a.host.innerHTML;
-assert(readyHtml.indexOf('已加入 2 人 · 已准备 2/3') > 0, '好友准备后计数应变为 2/3');
-assert(readyHtml.indexOf('还有 1 个空席位') > 0, '提示应转为空席缺口');
+assert(readyHtml.indexOf('已准备 2/3') > 0, '好友准备后计数应变为 2/3');
+assert(readyHtml.indexOf('还有 1 个空席位') < 0, '空席缺口由席位卡「空席」标签表达');
+assert(readyHtml.indexOf('空席') > 0, '席位卡应标出空席');
 
 // 还原空席，继续原「空席→机器人」链路
 a.page.room.seats[1] = origSeat1;
@@ -950,7 +955,10 @@ SELECTABLE.forEach(function (id) {
   tp.onSelectRoomTheme({ currentTarget: { dataset: { id: id } } });
   tp.onCreateRoom();
   assert(themesPreview.host.innerHTML.indexOf('viewport theme-' + id) > 0, '房间根容器应应用所选主题');
-  assert(themesPreview.host.innerHTML.indexOf('本房间固定') > 0, '房间应说明主题范围');
+  // 「本房间固定」已删：房间界面只显示主题名。主题由房主在建房时选定、
+  // 房间内不可改，这一点不需要用文字声明（界面里也没有改主题的入口）。
+  assert(themesPreview.host.innerHTML.indexOf('本房间固定') < 0, '不应文字声明主题范围');
+  assert(themesPreview.host.innerHTML.indexOf('room-theme') > 0, '房间应显示主题名');
   tp.onRoomCount({ currentTarget: { dataset: { n: 2 } } });
   tp.onRoomToggleBot({ currentTarget: { dataset: { index: 1 } } });
   tp.onRoomStart();

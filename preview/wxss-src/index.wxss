@@ -2256,7 +2256,7 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   color: #ffebb8; padding: 2px 12px; border-radius: 5px;
   border: 1px dashed rgba(243, 212, 139, .78); background: rgba(20, 9, 16, .78);
 }
-.invite-tip { font-size: 10px; color: #d8b89e; }
+/* invite-tip 已删：「分享到群」按钮已说明用途。 */
 .join-row { display: flex; gap: 8px; align-items: center; }
 .room-input, .profile-input {
   height: 34px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: #fff3d6;
@@ -2878,10 +2878,14 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   color: #ffedc2;
   text-shadow: 0 2px 0 #6e4514, 0 4px 14px rgba(0, 0, 0, .85);
 }
-.room-backend { font-size: 9px; font-weight: 600; color: #a4f0bc; letter-spacing: 1px; }
+/* room-backend 已删：「本机房间 / 云端同步」是内部状态。 */
 .room-status-block { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .room-status-main { font-size: 19px; font-weight: 700; letter-spacing: 1px; color: #ffebb8; text-shadow: 0 2px 6px rgba(0, 0, 0, .8); }
+/* 主题行现在只有主题名（删掉了「主题 ·」前缀和「· 本房间固定」后缀）。 */
+.room-theme { font-size: 12px; line-height: 1.4; color: #d9b98c; letter-spacing: .5px; }
+/* 顶部第三行现在只承载「连接异常」，正常连接时不渲染（wx:if 控制）。 */
 .room-status-sub { font-size: 11px; line-height: 1.55; color: #dcc0ae; }
+.room-status-sub.is-error { color: #ff9c8a; font-weight: 600; letter-spacing: .5px; }
 .room-leave { flex: 0 0 auto; font-size: 12px; padding: 8px 16px; }
 
 .room-seat-row { display: flex; gap: 14px; flex: 0 0 auto; height: 214px; }
@@ -2955,11 +2959,20 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .room-seat-state.is-pending { color: #ffd494; border-color: rgba(243, 180, 90, .65); background: rgba(110, 72, 26, .3); }
 .room-seat-state.is-wait { color: #cba8b6; }
 .room-seat-action {
-  font-size: 10px; font-weight: 600; color: #ffebb8; padding: 4px 12px; border-radius: 20px;
-  border: 1px solid rgba(243, 212, 139, .68);
-  background: linear-gradient(180deg, rgba(124, 82, 30, .48), rgba(68, 42, 14, .58));
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, .25), 0 2px 6px rgba(0, 0, 0, .45);
+  display: flex; align-items: center; justify-content: center; gap: 3px;
+  height: 22px; padding: 0 9px; box-sizing: border-box;
+  border-radius: 20px; border: 1px solid rgba(243, 212, 139, .68);
+  background: linear-gradient(180deg, rgba(124, 82, 30, .48), rgba(62, 38, 14, .58));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, .22), 0 2px 6px rgba(0, 0, 0, .5);
 }
+/* 「设为机器人 / 取消机器人」已改图标：机器人头像 + ＋/× 符号。 */
+.room-seat-action .robot-logo-icon { width: 14px; height: 14px; flex-shrink: 0; }
+.room-seat-action-sign {
+  font-family: Georgia, serif; font-size: 14px; font-weight: 700; line-height: 1;
+  color: #ffebb8; text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+}
+.room-seat-action.is-bot-on { border-color: rgba(174, 242, 255, .62); }
+.room-seat-action.is-bot-on .room-seat-action-sign { color: #ffdcd2; }
 .room-seat-action.is-kick {
   color: #ffdcd2;
   border-color: rgba(238, 122, 104, .76);
@@ -2977,8 +2990,8 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .room-counts { display: flex; align-items: center; gap: 6px; }
 .room-counts .count-chip { min-width: 44px; padding: 5px 6px; font-size: 11px; }
 .room-counts-label { font-size: 11px; font-weight: 600; letter-spacing: 2px; color: #f0ce8e; }
-.room-tip { font-size: 11px; font-weight: 600; letter-spacing: .5px; color: #e2be9a; }
-.room-tip.is-ok { color: #a4f0bc; }
+/* room-tip 已删：准备进度由顶部「已准备 x/y」与开始按钮文案表达。 */
+
 .room-actions { display: flex; align-items: center; justify-content: space-between; margin-top: auto; }
 .room-action-note { font-size: 11px; letter-spacing: .5px; color: #d8b596; }
 .room-start {
