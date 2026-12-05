@@ -556,8 +556,7 @@
         <view class="game-menu-head">
           <view class="game-menu-head-left">
             <text class="game-menu-title">对局菜单</text>
-            <text class="game-menu-drag-tip">按住拖动</text>
-          </view>
+              </view>
           <view class="game-menu-close" catchtap="onCloseMenu"><text>收起</text></view>
         </view>
         <view class="game-menu-list">
@@ -1259,7 +1258,6 @@
       <view class="dialog result-dialog" catchtap="noop">
         <text class="result-crown">✦</text>
         <text class="result-title">{{resultTitle}}</text>
-        <text class="result-detail">{{resultDetail}}</text>
 
         <!-- 排名表：名次 / 玩家 / 声望构成 / 发展卡与贵族 / 五色折扣 + 五色筹码 -->
         <view wx:if="{{resultBoard}}" class="rank-board">
@@ -1292,7 +1290,8 @@
               <text class="rank-pt">{{item.points}}</text>
             </view>
             <view class="rank-col-detail">
-              <text class="rank-detail-line">发展卡 {{item.cardCount}}（{{item.cardPoints}} 分）· 贵族 {{item.nobleCount}}（{{item.noblePoints}} 分）· 筹码 {{item.totalTokens}}/10</text>
+              <!-- 「筹码 N/10」已删：下方色块行已经表达了筹码分布。 -->
+              <text class="rank-detail-line">发展卡 {{item.cardCount}} · 贵族 {{item.nobleCount}}</text>
               <!-- 逐色资源：上行折扣（方）、下行筹码（圆），与牌桌同一套视觉语言 -->
               <view class="rank-res">
                 <view class="rank-res-row">
@@ -1511,7 +1510,8 @@
     <view class="dialog friends-dialog" catchtap="noop">
       <view class="dialog-head">
         <text class="dialog-title">好友</text>
-        <text class="dialog-sub">{{friendsPanel.count}} 位好友 · {{friendsPanel.onlineCount}} 人在线</text>
+        <!-- 「M 人在线」已删：每行已有绿点 + 状态文字，头部再统计一次是重复。 -->
+        <text class="dialog-sub">{{friendsPanel.count}} 位好友</text>
       </view>
 
       <!-- 加好友：按账号 ID 精确查找，不做模糊搜索 -->
@@ -1538,16 +1538,19 @@
           </view>
           <view class="friends-info">
             <text class="friends-name">{{item.nickname}}</text>
+            <!-- 「在线 / 离线」文字已删：绿点已表达在线；离线时才用文字说明原因。 -->
             <view class="friends-meta">
               <view class="friends-dot {{item.online ? 'is-online' : ''}}"></view>
-              <text class="friends-status">{{item.statusText}}</text>
-              <text class="friends-id">· ID {{item.shortId}}</text>
+              <text class="friends-id">ID {{item.shortId}}</text>
             </view>
           </view>
-          <!-- 邀请：房间里且对方在线才给按钮；否则用文字说明原因，不摆灰按钮 -->
+          <!-- 邀请：房间里且对方在线才给按钮。
+               提示文字只在「对方真离线」时出现 —— 在线但我没开房间时不该写
+               「离线」（那是错的），也不该写「房间里可邀请」（答非所问，
+               用户看到的是在线却没按钮）。这种情况不给文字，绿点已经说明
+               对方在线，按钮缺席由房间状态解释。 -->
           <view wx:if="{{item.canInvite}}" class="btn btn-primary friends-invite" bindtap="onInviteFriend" data-uid="{{item.uid}}">邀请</view>
-          <text wx:if="{{!item.canInvite && !friendsPanel.canInvite}}" class="friends-invite-hint">房间里可邀请</text>
-          <text wx:if="{{!item.canInvite && friendsPanel.canInvite}}" class="friends-invite-hint">离线</text>
+          <text wx:if="{{!item.online}}" class="friends-invite-hint">离线</text>
           <view class="btn friends-remove" bindtap="onRemoveFriend" data-uid="{{item.uid}}">删</view>
         </view>
         <view wx:if="{{friendsPanel.empty}}" class="friends-empty">

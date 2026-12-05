@@ -939,7 +939,8 @@ function friendsVM(ui) {
       avatarUrl: f.avatarUrl || '',
       avatarStyle: friendAvatarStyle(f.avatarUrl, hue),
       online: isOnline,
-      statusText: isOnline ? '在线' : '离线',
+      // statusText 已不渲染：绿点表达在线，离线由邀请位旁的「离线」文字说明。
+      statusText: '',
       // 邀请按钮只在「我开着房间」且对方在线时可点 —— 离线好友点了也收不到
       canInvite: isOnline && !!ui.friendInviteCode,
       sinceText: f.sinceText || ''
@@ -2022,7 +2023,9 @@ function buildViewModel(state, ui, layout, ctx) {
       const w = state.players[state.winner];
       resultTitle = w ? displayName(w, '玩家') + ' 获胜' : '对局结束';
     }
-    resultDetail = '共 ' + state.turnCount + ' 回合';
+    // resultDetail 已从界面删除：标题已说胜负，表格已给完整数据。
+    // 保留空串防 undefined。
+    resultDetail = '';
     // 排名表：与引擎 computeWinner 同口径（声望降序、同分发展卡少者靠前）
     const order = state.players.map(function (p, i) {
       let cardPts = 0;

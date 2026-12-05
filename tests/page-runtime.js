@@ -465,8 +465,10 @@ console.log('OK  规则 / 预留卡弹层');
   page.refresh('');
   let rows = page.data.friendsPanel.list;
   assert(rows.length === 2, '两位好友应各占一行');
-  assert(rows[0].online === true && rows[0].statusText === '在线', '在线好友应标在线');
-  assert(rows[1].online === false && rows[1].statusText === '离线', '离线好友应标离线');
+  // statusText 已不渲染（绿点表达在线）；online 标志仍需正确，
+  // 因为邀请位旁的「离线」文字、底栏在线数徽章都依赖它。
+  assert(rows[0].online === true, '在线好友应标在线');
+  assert(rows[1].online === false, '离线好友应标离线');
   assert(rows[0].canInvite === false, '大厅里没有房间号，在线也不能邀请');
   assert(page.data.friendsPanel.onlineCount === 1, '在线数应为 1');
 
@@ -618,6 +620,8 @@ assert(page.state.gameOver, '完整对局能结束 (guard=' + guard +
   ', points=' + page.state.players.map(function (p) { return p.points; }).join('/') + ')');
 assert(page.data.gameOver === true, '结算弹层状态');
 assert(page.data.resultTitle.length > 0, '结算标题');
+// resultDetail 已从界面删除（标题已说胜负，表格已给完整数据）。反向守卫。
+assert(page.data.resultDetail === '', '结算不应再有「共 N 回合」行');
 
 /* ---------- 结算自动落战绩（幂等） ---------- */
 const recs = U.getRecords();
@@ -1471,6 +1475,9 @@ console.log('OK  终局提示 · 指名达标者 / 剩余回合 / 结算后消�
 /* ---------- 结算排名表：名次、声望构成与逐色资源 ---------- */
 {
   const rb = page.data.resultBoard;
+  // 结算表构成行已压短：「筹码 N/10」删除（下方色块行已表达）、
+  // 括号内的分数删除（分值由声望列与构成列共同表达）。
+  assert((JSON.stringify(rb).indexOf('totalTokens') >= 0), '行数据仍需带筹码数供色块渲染');
   assert(rb && rb.rows.length === 2, '结算排名表应覆盖全部玩家');
   const me = rb.rows.filter(function (r) { return r.isMe; })[0];
   const bot = rb.rows.filter(function (r) { return r.seat === 1; })[0];

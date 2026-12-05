@@ -368,6 +368,15 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
   const fh2 = a.host.innerHTML;
   assert(page.data.friendsPanel.list.length === 2, '两位好友应进入视图模型');
   assert(fh2.indexOf('在线甲') > 0 && fh2.indexOf('离线乙') > 0, '好友行应渲染昵称');
+  // 好友面板的反向守卫：以下文案已删，不得回归。
+  // 「人在线」与每行绿点重复；「在线/离线」状态文字被绿点替代；
+  // 「房间里可邀请」在好友离线时答非所问（用户看到的是离线）。
+  assert(fh2.indexOf('人在线') < 0, '头部不应重复统计在线数');
+  assert(fh2.indexOf('class="friends-status"') < 0, '好友行不应有状态文字（绿点已表达）');
+  assert(fh2.indexOf('房间里可邀请') < 0, '不应有答非所问的邀请提示');
+  // 「离线」文字只应出现在真离线的好友行上。
+  assert((fh2.match(/>离线</g) || []).length === 1, '只有离线好友才标「离线」');
+  assert(fh2.indexOf('· ID') < 0, 'ID 前缀不应带多余间隔号');
   assert(fh2.indexOf('邀请你联机') > 0, '有邀请时应渲染提醒');
   assert(fh2.indexOf('ABC234') > 0, '提醒里应带房间号');
   assert(fh2.indexOf('onAcceptInvite') > 0 || fh2.indexOf('data-tap="onAcceptInvite"') > 0,
@@ -414,9 +423,11 @@ console.log('交互链路：规则 / 卡牌详情 / 预留卡 弹层渲染 OK');
   click('onToggleMenu');
   mh = a.host.innerHTML;
   assert(mh.indexOf('class="game-menu-popover"') > 0, '点击菜单应展开悬浮菜单窗');
-  ['对局菜单', '按住拖动', '快捷聊天', '重新开始', '投降'].forEach(function (label) {
+  ['对局菜单', '快捷聊天', '重新开始', '投降'].forEach(function (label) {
     assert(mh.indexOf(label) > 0, '展开菜单缺少明确项：' + label);
   });
+  // 「按住拖动」已删：拖过一次就懂，不需要常驻提示。
+  assert(mh.indexOf('按住拖动') < 0, '菜单不应常驻拖拽提示');
   assert(mh.indexOf('game-menu-item-sub') < 0, '菜单项下方不应有小字说明');
   assert(mh.indexOf('onMenuOpenProfile') < 0 && mh.indexOf('onMenuShowRules') < 0,
     '个人资料与游戏规则不应占在对局菜单中');
@@ -928,7 +939,18 @@ while (!page.state.gameOver && steps < 600) {
   steps += 1;
 }
 assert(page.state.gameOver, '对局应能结束');
-page.setData({ gameOver: true, resultTitle: '测试', resultDetail: '测试' });
+page.setData({ gameOver: true, resultTitle: '测试', resultDetail: '' });
+page.refresh('');
+// 结算页 HTML 层反向守卫：result-detail 整行已删；构成行不再带「筹码 N/10」与括号分数。
+// 必须 refresh 后再断言 —— setData 只改数据，不触发重绘。
+{
+  const rh = a.host.innerHTML;
+  assert(rh.indexOf('class="result-detail"') < 0, '结算不应再有回合数行');
+  assert(rh.indexOf('筹码 ') < 0, '构成行不应重复筹码数（色块已表达）');
+  assert(rh.indexOf('分）') < 0, '构成行不应带括号分数');
+  // 正向确认：构成行仍要给出发展卡 / 贵族数量。
+  assert(rh.indexOf('rank-detail-line') > 0 && rh.indexOf('发展卡') > 0, '构成行仍需显示发展卡数');
+}
 // 触发一次完整视图模型重绘
 const E = require(path.join(ROOT, 'utils/game-engine.js'));
 const fresh = E.createGame(2);

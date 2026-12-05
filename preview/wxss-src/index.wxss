@@ -346,11 +346,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   font-size: 13px; font-weight: 700; color: #ffebb8; letter-spacing: .6px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
 }
-.game-menu-drag-tip {
-  padding: 1px 5px; border-radius: 6px;
-  font-size: 9px; font-weight: 600; color: #dcb882;
-  background: rgba(255, 240, 200, .1); border: 1px solid rgba(243, 212, 139, .26);
-}
 .game-menu-close {
   position: relative;
   padding: 2px 8px; border-radius: 8px;
@@ -1586,7 +1581,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   font-size: 30px; font-weight: 700; letter-spacing: 3px; color: #ffebb8; line-height: 1.15;
   text-shadow: 0 3px 12px rgba(0, 0, 0, .88);
 }
-.result-detail { font-size: 12px; color: #edd0a8; text-align: center; }
 .result-dialog .dialog-btns { justify-content: center; margin-top: 8px; flex-shrink: 0; }
 /* 结算面板加宽：排名表要放下「名次 / 玩家 / 声望 / 构成 + 逐色资源」四列 */
 .result-dialog { width: 860px; max-height: 524px; padding: 16px 22px; gap: 6px; }
@@ -3083,7 +3077,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .friends-meta { display: flex; align-items: center; gap: 4px; }
 .friends-dot { width: 6px; height: 6px; border-radius: 50%; background: #7a6754; flex-shrink: 0; }
 .friends-dot.is-online { background: #4fd08a; box-shadow: 0 0 6px rgba(79, 208, 138, .8); }
-.friends-status { font-size: 11px; color: #c9ae8c; line-height: 1; }
 .friends-id { font-size: 11px; color: #a08c76; line-height: 1; }
 .friends-invite { flex-shrink: 0; min-height: 32px; padding: 0 16px; font-size: 12.5px; }
 .friends-invite-hint {
