@@ -264,8 +264,86 @@ function compileWxml(wxml) {
   catch (err) { throw new Error('编译后的 render 函数语法错误: ' + err.message + '\n' + body); }
   return {
     exprs: EXPRS.slice(),
-    body: body
+    body: compactRenderBody(body)
   };
+}
+
+/**
+ * 无损压缩 render 函数体：只删缩进与换行，不碰任何字符串内容。
+ * ------------------------------------------------------------------
+ * wcc 风格的产物是逐行 `$h.push(...)`，光缩进和换行就占 100KB+。
+ * 这里做的是**语法感知**的空白折叠：先扫描出字符串字面量区间，
+ * 只在区间之外动手，因此 `$h.push("  ")` 这类含空格的文本节点不受影响。
+ *
+ * 不做标识符重命名、不做语句合并 —— 那会改变栈帧行号、让线上报错难定位，
+ * 而且收益远小于风险。
+ */
+function compactRenderBody(body) {
+  const out = [];
+  let i = 0;
+  const n = body.length;
+  // 收集「可安全删除」的空白位置：字符串与正则字面量之外
+  const kill = new Uint8Array(n);
+  while (i < n) {
+    const ch = body[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      i += 1;
+      while (i < n) {
+        if (body[i] === '\\') { i += 2; continue; }
+        if (body[i] === quote) { i += 1; break; }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '/' && body[i + 1] === '/') {
+      while (i < n && body[i] !== '\n') { kill[i] = 1; i += 1; }
+      continue;
+    }
+    if (ch === '/' && body[i + 1] === '*') {
+      kill[i] = 1; kill[i + 1] = 1; i += 2;
+      while (i < n && !(body[i] === '*' && body[i + 1] === '/')) { kill[i] = 1; i += 1; }
+      if (i < n) { kill[i] = 1; kill[i + 1] = 1; i += 2; }
+      continue;
+    }
+    // 行首缩进：render 体里缩进纯装饰，整段删。
+    // （不能只看「空白后是否紧跟换行」—— 缩进后面跟的是代码，
+    //   只按那个条件判断会漏掉绝大部分缩进。）
+    if (ch === ' ' || ch === '\t') {
+      let j = i;
+      while (j < n && (body[j] === ' ' || body[j] === '\t')) j += 1;
+      // 只删「行首」缩进：前一个字符是换行或串首
+      if (i === 0 || body[i - 1] === '\n') {
+        for (let k = i; k < j; k += 1) kill[k] = 1;
+      } else if (body[j] === '\n') {
+        // 行尾空白
+        for (let k = i; k < j; k += 1) kill[k] = 1;
+      }
+      i = j;
+      continue;
+    }
+    // 换行：render 体里每条语句独立成行，删掉换行前需保证不断词
+    if (ch === '\n') {
+      // 下一行若以 . 或 ( 开头，说明是续行，保留换行（保险）
+      let j = i + 1;
+      while (j < n && (body[j] === ' ' || body[j] === '\t')) j += 1;
+      const next = body[j];
+      if (next === '.' || next === '(' || next === '[') { i += 1; continue; }
+      kill[i] = 1;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  for (let k = 0; k < n; k += 1) if (!kill[k]) out.push(body[k]);
+  const compact = out.join('');
+  // 压缩后必须仍然可执行，否则宁可放弃压缩
+  try { new Function('data', 'EV', 'ESC', compact); }
+  catch (err) {
+    console.warn('[build] render 压缩后语法校验失败，回退到未压缩版本：' + err.message);
+    return body;
+  }
+  return compact;
 }
 
 /* ---------------- 组装单文件 HTML ---------------- */

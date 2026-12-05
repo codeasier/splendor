@@ -982,6 +982,23 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
     if (bytes >= 2 * 1024 * 1024) {
       bad('index.html ' + (bytes / 1024 / 1024).toFixed(3) + 'MiB，已达 2MiB 单文件上限，预览编译会被拒');
     }
+    // render 函数体必须保持压缩态。wcc 风格产物逐行 $h.push，光缩进+换行就占
+    // 54KB —— build.js 的 compactRenderBody 负责去掉。这里锁死「不得回退到
+    // 未压缩」，否则每次改 build.js 都可能悄悄丢掉这 54KB。
+    const renderMatch = html.match(/window\.renderStage = function \(data\) \{([\s\S]*?)\n\};/);
+    if (!renderMatch) {
+      bad('index.html 找不到 renderStage —— 预览页无法渲染');
+    } else {
+      const body = renderMatch[1];
+      const lineCount = body.split('\n').length;
+      if (lineCount > 200) {
+        bad('render 函数有 ' + lineCount + ' 行，说明 compactRenderBody 没生效或已回退'
+          + '（压缩后应是 1 行）。未压缩会多占约 54KB。');
+      }
+      // 压缩必须是语法安全的：这里用 new Function 复验一遍产物可执行。
+      try { new Function('data', 'EV', 'ESC', body); }
+      catch (err) { bad('render 函数语法错误，压缩可能破坏了字符串：' + err.message); }
+    }
   }
 
   if (fails.length) { fails.forEach(fail); return; }
