@@ -1277,46 +1277,49 @@ ok('页面 require 路径有效');
   else ok('再来一局 · 各自回房间自动准备 / 只写己席 / 校验 gameOver / 结算清 ready / 已结算不拉回牌桌');
 }
 
-// 像素大厅皮肤靠「同名选择器覆盖」生效，所以 index.wxss 绝不能在
-// @import lobby-pixel 之后再定义任何 guild-* 类 —— 那会反覆盖像素版。
-// 历史 bug：源文件里 55 个 guild-* 旧定义（含 .guild-scenery 的
-// filter:saturate(.58) contrast(1.05) blur(1.2px) 且无 background-image）
-// 覆盖了像素版，大厅退回旧版 CSS 拟物风格。
+// 像素大厅的**布局**定义在 preview/wxss-src/index.wxss，皮肤在
+// preview/lobby-pixel.template.wxss（用 .home-screen .guild-* 提高特异性覆盖）。
+// 两者是「布局 + 皮肤」分工，不是「旧版 vs 新版」互斥 —— 像素模板**不含**
+// display/flex 等布局属性。
+//
+// 历史 bug（37d2324，已回退）：误以为 index.wxss 的 guild-* 定义是「旧版残留，
+// 覆盖了像素皮肤」，删掉 55 个类。结果布局全毁：资料卡昵称溢出到卡片外、
+// 顶部标题消失、对局人数塌成一条、底栏图标与文字重叠。
+// 本守卫锁死这条分工：关键 guild-* 的布局属性必须留在源文件里。
 {
   const fails = [];
   const srcFile = path.join(ROOT, 'preview/wxss-src/index.wxss');
-  const tplFile = path.join(ROOT, 'preview/lobby-pixel.template.wxss');
-  const strip = function (t) { return t.replace(/@import[^;]+;/g, ''); };
-  const classesOf = function (t) {
-    const set = new Set();
-    const re = /\.([a-zA-Z][a-zA-Z0-9_-]*)\s*\{/g;
-    let m;
-    while ((m = re.exec(strip(t))) !== null) set.add(m[1]);
-    return set;
-  };
-  if (!fs.existsSync(srcFile) || !fs.existsSync(tplFile)) {
-    fails.push('缺少 preview/wxss-src/index.wxss 或 preview/lobby-pixel.template.wxss');
+  if (!fs.existsSync(srcFile)) {
+    fails.push('缺少 preview/wxss-src/index.wxss');
   } else {
-    const idx = classesOf(fs.readFileSync(srcFile, 'utf8'));
-    const tpl = classesOf(fs.readFileSync(tplFile, 'utf8'));
-    const clash = Array.from(idx).filter(function (c) {
-      return c.indexOf('guild-') === 0 && tpl.has(c);
-    }).sort();
-    if (clash.length) {
-      fails.push('index.wxss 不得重复定义像素大厅的 guild-* 类（' + clash.length + ' 个）：' +
-        clash.slice(0, 8).join(', ') + (clash.length > 8 ? ' …' : ''));
-    }
-  }
-  // 产物侧同样检查：index.wxss 里不能出现 guild-scenery
-  const prodFile = path.join(ROOT, 'pages/index/index.wxss');
-  if (fs.existsSync(prodFile)) {
-    const prod = fs.readFileSync(prodFile, 'utf8');
-    if (/\.guild-scenery\s*\{/.test(prod)) {
-      fails.push('产物 pages/index/index.wxss 里出现了 .guild-scenery：它会覆盖像素版背景');
-    }
+    const src = fs.readFileSync(srcFile, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // [类名, 必须出现的布局属性片段]
+    const REQUIRED = [
+      ['.guild-profile', 'display: flex'],
+      ['.guild-profile', 'align-items: center'],
+      ['.guild-player-text', 'flex-direction: column'],
+      ['.guild-player-text', 'flex: 1'],
+      ['.guild-avatar', 'display: flex'],
+      ['.guild-avatar-frame', 'flex-shrink: 0'],
+      ['.guild-player-name', 'white-space: nowrap'],
+      ['.guild-mode-copy', 'display: flex'],
+      ['.guild-nav-item', 'display: flex'],
+      ['.guild-count-option', 'display: flex']
+    ];
+    REQUIRED.forEach(function (pair) {
+      const cls = pair[0], prop = pair[1];
+      const re = new RegExp('(^|[\\s,}])\\.' + cls.slice(1) + '(?![\\w-])[^{}]*\\{([^{}]*)\\}', 'g');
+      let found = false, m;
+      while ((m = re.exec(src)) !== null) {
+        if (m[2].replace(/\s+/g, ' ').indexOf(prop) >= 0) { found = true; break; }
+      }
+      if (!found) {
+        fails.push('源文件丢了 ' + cls + ' 的布局属性「' + prop + '」—— 像素模板只覆盖皮肤，不含布局');
+      }
+    });
   }
   if (fails.length) { fails.forEach(fail); }
-  else ok('像素大厅 · index.wxss 不重复定义 guild-* / 产物无 .guild-scenery 覆盖');
+  else ok('像素大厅 · 布局(index.wxss) 与皮肤(lobby-pixel) 分工完整');
 }
 
 if (!process.exitCode) console.log('ALL STATIC CHECKS PASSED');
