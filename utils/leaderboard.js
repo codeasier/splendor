@@ -508,22 +508,9 @@ function rowsVM(entries, myUid, opts) {
       ? ('再打 ' + (MIN_GAMES - games) + ' 局即可脱离观察期')
       : '',
     empty: ranked.list.length === 0,
-    // 是否真的需要滚动：按像素算，不靠行数猜。
-    // 表格内容区 232px（234 减 2px 边框），表头 30px，
-    // 分组标题 34px（每段一个），数据行 34px（带分组标题的首行 38px）。
-    // 之前用「行数 > 7」的粗判，5 行 + 2 个标题 = 7 被判为不需要滚动，
-    // 但实际 30 + 34*2 + 34*5 = 268px 装不下 —— 出现「明明截断了却没提示」。
-    scrollable: (function () {
-      const TABLE_INNER_H = 206;   // max-height 208 减去 2px 边框
-      const HEAD_H = 30;
-      const hasOfficial = ranked.officialCount > 0;
-      const hasTrial = ranked.trialCount > 0;
-      const SEC_H = 34 * ((hasOfficial ? 1 : 0) + (hasTrial ? 1 : 0));
-      // 每个分段的首行因为要避开皇冠上溢，高 38px；其余 34px
-      const firstRows = (hasOfficial ? 1 : 0) + (hasTrial ? 1 : 0);
-      const ROW_H = 34 * ranked.list.length + 4 * firstRows;
-      return HEAD_H + SEC_H + ROW_H > TABLE_INNER_H;
-    })(),
+    // 说明：原先这里有一个 scrollable 字段，供「榜单可下滑查看更多」提示条使用。
+    // 该提示条已按「不把实现约束显示给用户」的要求删除，字段随之无任何消费方，
+    // 连同它的像素高度推算一并移除。表格是否溢出由 CSS 的 overflow-y:auto 自行处理。
     officialCount: ranked.officialCount,
     trialCount: ranked.trialCount,
     hasChampion: !!ranked.champion,

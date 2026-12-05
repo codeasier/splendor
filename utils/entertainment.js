@@ -83,8 +83,10 @@ function applyBuff(state, seat, buffId, rand) {
   const ent = ensureState(state).entertainment;
   // 幂等：同一席位重复施加同一 buff 不再发资源，避免轮询/重入重复加成
   if (ent.buffs[seat] === buffId) return { ok: true, detail: '已拥有该增益', repeat: true };
-  // 一个席位只能有一个 buff；换 buff 前先回滚旧的（保证存档重开一致）
-  if (ent.buffs[seat]) return { ok: false, error: '该席位已选择增益' };
+  // 一个席位只能有一个 buff，选定后不可更换。
+  // 注意：这里不做「回滚旧 buff」—— 资源已发出且可能已被用于购卡，回滚会破坏
+  // 筹码守恒。因此直接拒绝，换 buff 只能通过重开一局实现。
+  if (ent.buffs[seat]) return { ok: false, error: '该席位已选择增益，本局不可更换' };
 
   let detail = '';
   if (buffId === 'rich') {

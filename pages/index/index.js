@@ -2778,6 +2778,11 @@ Page(withTapSound({
   maybeRecordResult() {
     const st = this.state;
     if (!st || !st.gameOver || this._resultRecorded) return;
+    // 观战者没有席位，绝不能记账。旧实现靠 `players[seat] || players[0]` 兜底，
+    // mySeat=-1 时会回退成房主：观战一局就用自己的账号记一条「房主的分数 /
+    // 卡数 / 贵族」，且 mode='room' + humanCount≥2 满足天梯准入被推上榜，
+    // win 恒为 false 还会持续拉低自己的胜率。
+    if (this._spectating || !(this.mySeat >= 0)) return;
     const players = st.players || [];
     if (!players.length) return;
     const gid = String(st.gameId || '');
@@ -2785,17 +2790,23 @@ Page(withTapSound({
       this._resultRecorded = true;
       return;
     }
-    const seat = this.mySeat || 0;
-    const me = players[seat] || players[0];
-    // 名次口径与引擎结算一致：声望高者靠前，同分时发展卡少者靠前
+    const seat = this.mySeat;
+    const me = players[seat];
+    if (!me) return;
+    // 名次口径与引擎结算一致：声望高者靠前，同分时发展卡少者靠前。
+    // 名次 = 1 + 「严格优于我」的人数。用严格比较而不是排序后取下标，
+    // 才能让平局（引擎 winner === -2）的双方都拿到 1 —— 旧实现按下标取，
+    // 平局时会记成「rank=1 但 win=false」的矛盾战绩。
+    let rank = 1;
+    for (let i = 0; i < players.length; i++) {
+      if (i === seat) continue;
+      const q = players[i];
+      if (q.points > me.points || (q.points === me.points && q.cards.length < me.cards.length)) rank += 1;
+    }
     const order = players.map(function (p, i) { return { i: i, p: p }; }).sort(function (a, b) {
       if (b.p.points !== a.p.points) return b.p.points - a.p.points;
       return a.p.cards.length - b.p.cards.length;
     });
-    let rank = 1;
-    for (let i = 0; i < order.length; i++) {
-      if (order[i].i === seat) { rank = i + 1; break; }
-    }
     const opponents = [];
     for (let i = 0; i < order.length; i++) {
       if (order[i].i === seat) continue;
@@ -3877,22 +3888,27 @@ Page(withTapSound({
   },
 
   /**
-   * 房主端席位回收：把「谁在线」写回席位活跃时间，再释放超时席位。
+   * 席位回收：把「谁在线」写回席位活跃时间，再释放超时席位。
    *
    * 两个动作一次完成，只产生一次房间写入：
    *   1. stampSeatActivity —— 在线的人刷新 lastSeen（在线集合来自 presence 心跳表）
    *   2. reapStaleSeats —— 超过 30s 没心跳的席位释放，房主掉了就顺延给下一个人
    *
-   * 只在房主、只在 lobby 态执行。开局后席位固定，不在这里动（否则一次网络
+   * 只在 lobby 态执行。开局后席位固定，不在这里动（否则一次网络
    * 抖动会把正在思考的玩家踢掉，而这正是最不该发生的事）。
+   *
+   * 任意在场设备都能执行（不能限定房主）：房主掉线时没有任何设备在跑 JS，
+   * 限定房主等于回收永远不触发。并发由云端 CAS 兜底 —— 同一版本只有一个
+   * 设备能写成功，其余拿到 conflict 后直接放弃，下一轮轮询基于新版本重算。
    */
   reapSeatsIfNeeded(seats, version) {
     if (this._reaping) return;
     const that = this;
     const code = this._cloudCode;
     if (!code || !R.hasCloud()) return;
+    const myUid = String((this.profile && this.profile.uid) || '');
     const uids = (seats || []).map(function (s) { return s && s.uid; }).filter(Boolean);
-    if (uids.length <= 1) return;   // 只有房主自己，没什么可回收的
+    if (uids.length <= 1) return;   // 只有一个人在场，没什么可回收的
 
     this._reaping = true;
     U.listOnlineUids(uids).then(function (online) {
@@ -3911,9 +3927,18 @@ Page(withTapSound({
         if (that._unloaded || that._cloudCode !== code) return;
         if (!res.ok) return;
         that._roomVersion = res.version;
-        // 房主顺延给了别人：本机不再是房主，直接回大厅（把房间让出去）
-        if (reaped.newHostUid && reaped.newHostUid !== String(that.profile.uid || '')) {
-          that.handleRoomLost('', '房主已离线，房主权限已顺延给其他玩家');
+        // 本机自己被回收（心跳丢失）：按被移出处理，退出房间而不是留在原地。
+        // 旧实现只处理「房主顺延给别人」，自己被回收时会继续用失效的 mySeat。
+        if (myUid && reaped.dropped.indexOf(myUid) >= 0) {
+          that.handleRoomLost('', '你已离线超过 30 秒，席位已被释放 · 可重新输入房间号加入');
+          return;
+        }
+        // 房主顺延给了别人：本机不再是房主，mySeat 由下一轮 resolveMySeat 重算
+        if (reaped.newHostUid && reaped.newHostUid !== myUid) {
+          const next = that.resolveMySeat(reaped.seats);
+          if (next >= 0) that.mySeat = next;
+          that.ui.roomNotice = '原房主已离线，房主权限已顺延给其他玩家';
+          that.refresh('');
           return;
         }
         // 有玩家掉线：刷新一下让席位变化立刻可见，不等下一轮
@@ -3923,7 +3948,28 @@ Page(withTapSound({
   },
 
   /**
-   * 轮询到新的席位表时，判断本机是否已被房主移出房间。
+   * 轮询到新的席位表时，按 uid 重算「我现在坐哪一席」。
+   *
+   * 必须重算而不能沿用入席时记下的 mySeat：房主顺延（reapStaleSeats）会把
+   * 继承者搬到 0 号席、原席位腾空。若沿用旧索引，继承者设备会在下一轮轮询
+   * 发现「1..n-1 里找不到自己」→ seatStillMine 返回 false → 把自己当被踢出，
+   * 房间直接失去房主、所有人卡在 lobby。
+   *
+   * @returns {number} 席位索引；-1 表示席位表里已经没有我（被移出 / 被回收）
+   */
+  resolveMySeat(seats) {
+    if (this._spectating) return -1;
+    const uid = String((this.profile && this.profile.uid) || '');
+    if (!uid) return this.mySeat;
+    for (let i = 0; i < (seats || []).length; i += 1) {
+      const s = seats[i];
+      if (s && !s.isAI && String(s.uid || '') === uid) return i;
+    }
+    return -1;
+  },
+
+  /**
+   * 轮询到新的席位表时，判断本机是否仍在房间里。
    * 房主（mySeat=0）不会被移出；非房主按 uid 在 1..n-1 号席里找自己，
    * 席位被释放后 uid 变空，这里就会返回 false。
    */
@@ -4566,22 +4612,30 @@ Page(withTapSound({
           return;
         }
         if (res.room.status === 'ended') { that.handleRoomLost('房主已解散房间'); return; }
+        // 席位表可能因房主顺延而整体位移（继承者被搬到 0 号席），所以先按 uid
+        // 重算自己的席位，再判断是否被移出。沿用入席时的 mySeat 会让继承者
+        // 找不到自己、把顺延变成「全员被踢」。
+        const nextSeat = that.resolveMySeat(res.room.seats);
         // 被房主移出房间：本机 uid 已从席位表消失。只在 lobby 态判定 ——
         // 开局后不改席位，避免牌桌端因一次抖动被误判踢出。
-        if (res.room.status === 'lobby' && !that.seatStillMine(res.room.seats)) {
+        if (res.room.status === 'lobby' && nextSeat < 0) {
           that.handleKicked();
           return;
         }
-        const changed = force || res.version !== that._roomVersion;
+        const seatMoved = nextSeat >= 0 && nextSeat !== that.mySeat;
+        if (nextSeat >= 0) that.mySeat = nextSeat;
+        const changed = force || seatMoved || res.version !== that._roomVersion;
         that._roomVersion = res.version;
         that.room = Object.assign({}, that.room, res.room, { mode: 'room' });
         if (res.room.status === 'playing') {
           that.enterCloudGame();
           return;
         }
-        // 席位回收：只有房主执行，避免每台设备都去写房间行造成版本冲突。
-        // 玩家切后台被杀进程时发不出任何事件，只能靠心跳停止来推断掉线。
-        if (that.mySeat === 0 && res.room.status === 'lobby') {
+        // 席位回收：任意在场设备都可以尝试执行。
+        // 旧实现限定房主，但房主掉线时没有任何设备在跑 JS —— 回收永远不会被触发，
+        // 掉线者的席位会被永久占住。CAS 抢写天然防并发：同一版本只有一个设备能写成功，
+        // 其余返回 conflict 即可，不需要额外的客户端互斥。
+        if (res.room.status === 'lobby') {
           that.reapSeatsIfNeeded(res.room.seats, res.version);
         }
         if (changed) that.refresh('');
@@ -5739,6 +5793,22 @@ Page(withTapSound({
     R.cloudStartGame(this._cloudCode, this.state, this._roomVersion || 1, seats).then(function (res) {
       if (res.ok) {
         that._cloudVersion = res.gameVersion || 1;
+      } else if (res.rolledBack) {
+        // 云端已把房间退回 lobby：本地必须一起退回房间层，否则只有房主在
+        // 一副云端不存在的牌桌上，其他设备看到的仍是 lobby，两边彻底分叉。
+        if (res.version) that._roomVersion = res.version;
+        that._cloudVersion = 0;
+        that.state = null;
+        that.ui.screen = 'room';
+        that.ui.showLobby = false;
+        that.ui.detail = null;
+        that.ui.selectedGems = [];
+        that.ui.discardPlan = [];
+        that.ui.roomNotice = res.error;
+        that.clearSession();
+        that.refresh(res.error);
+        that.startCloudPolling();
+        return;
       } else if (res.conflict) {
         that.ui.roomNotice = '房间状态刚被更新，请重试';
       } else if (!res.offline) {
@@ -5780,6 +5850,15 @@ Page(withTapSound({
       if (res.ok) {
         that._roomVersion = res.version;
         that._cloudVersion = 0;
+        return;
+      }
+      // 房间行已回 lobby，但牌局标记没写上：其他设备收不到「回大厅」信号。
+      // 房主这边必须把版本号同步上，否则下一轮 pollCloud 会因房间行
+      // status==='playing' 的旧缓存把本地重新拉回已结束的牌桌。
+      if (res.version) that._roomVersion = res.version;
+      if (!res.offline) {
+        that.ui.roomNotice = res.error || '回大厅同步失败';
+        that.refresh('');
       }
     });
     this.startCloudPolling();

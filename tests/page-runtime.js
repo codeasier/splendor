@@ -1889,17 +1889,25 @@ console.log('OK  终局提示 · 指名达标者 / 剩余回合 / 结算后消�
         tap('onRoomKick', { index: 2 });
         assert(JSON.stringify(page.room.seats[2]) === beforeEmpty, '空席点击移出不应改动席位');
 
-        // 被踢感知（纯逻辑）：房主永不误判；非房主 uid 消失即判定被移出
+        // 被踢感知（纯逻辑）：席位表里查无此人即判定被移出。
+        // 注意：resolveMySeat 按 uid 全表查找，所以「我是谁」必须与房主区分开。
+        // 旧用例把 1 号席 uid 写成 page.profile.uid，而房主 0 号席本来就是同一个 uid，
+        // 清空 1 号席后 resolveMySeat 仍会在 0 号席找到自己 —— 用例构造失真。
+        // 这里用一个独立 uid 表达「被踢的那个客人」，才是真实场景。
+        const guestUid = 'kick-runtime-victim';
         page.room.seats[1] = Object.assign({}, page.room.seats[1], {
-          joined: true, uid: page.profile.uid, name: '我', nickname: '我', ready: false
+          joined: true, uid: guestUid, name: '我', nickname: '我', ready: false
         });
+        const savedProfileUid = page.profile.uid;
+        page.profile.uid = guestUid;
         page.mySeat = 1;
-        assert(page.seatStillMine(page.room.seats) === true, '席位里还有自己 uid 时未被移出');
+        assert(page.resolveMySeat(page.room.seats) === 1, '席位里还有自己 uid 时定位到自己的席位');
         const afterKickSeats = page.room.seats.slice();
         afterKickSeats[1] = Object.assign({}, afterKickSeats[1], { uid: '', joined: false, ready: false });
-        assert(page.seatStillMine(afterKickSeats) === false, '自己 uid 从席位表消失 = 已被移出');
+        assert(page.resolveMySeat(afterKickSeats) === -1, '自己 uid 从席位表消失 = 已被移出');
+        page.profile.uid = savedProfileUid;
         page.mySeat = 0;
-        assert(page.seatStillMine(afterKickSeats) === true, '房主永不判定为被移出');
+        assert(page.resolveMySeat(afterKickSeats) === 0, '房主按 uid 定位到 0 号席，永不判定为被移出');
 
         // 被踢感知（真实轮询接线）：云端拉回「自己已不在席位表」的房间行时，
         // pollCloud 必须自动清会话回首页，而不是继续留在房间里空转。
@@ -1917,6 +1925,8 @@ console.log('OK  终局提示 · 指名达标者 / 剩余回合 / 结算后消�
         };
         Rx.attachCloud({ database: { from: function () { return fakeQ; } } });
         page._unloaded = false;
+        page._spectating = false;
+        page.profile.uid = guestUid;
         page.mySeat = 1;
         page.ui.screen = 'room';
         page.room.code = 'KICK01';

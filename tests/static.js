@@ -542,19 +542,59 @@ ok('重开投票 · 弹层渲染 / catchtap 绑定 / 预览模块已注册');
   if (leaveIdx < 0 || pageSrc.indexOf('this.releaseMySeat()', leaveIdx) < 0) {
     fail('onLeaveRoom 必须在离房时调用 releaseMySeat（否则席位会一直占着）');
   }
-  // 席位回收只能房主执行，否则多端并发写房间行会互相冲突
-  if (!/mySeat === 0[^\n]*reapSeatsIfNeeded|reapSeatsIfNeeded[\s\S]{0,400}mySeat === 0/.test(pageSrc)) {
-    // 反向检查：调用点附近必须有房主判断
+  // 席位回收必须限定 lobby 态，且不得限定「仅房主」。
+  // 旧守卫要求调用点附近有 mySeat === 0，那正是「房主掉线就永远没人回收」的成因：
+  // 房主被杀进程时没有任何设备在跑 JS，回收永远不会触发，掉线者席位被永久占住。
+  // 并发改由云端 CAS 兜底 —— 同一版本只有一个设备能写成功。
+  {
     const callIdx = pageSrc.indexOf('that.reapSeatsIfNeeded(');
-    if (callIdx < 0) fail('index.js 未调用 reapSeatsIfNeeded');
-    const around = pageSrc.slice(Math.max(0, callIdx - 400), callIdx);
-    if (around.indexOf('mySeat === 0') < 0) {
-      fail('reapSeatsIfNeeded 必须在房主端调用（避免多端并发写冲突）');
+    if (callIdx < 0) {
+      fail('index.js 未调用 reapSeatsIfNeeded');
+    } else {
+      const around = pageSrc.slice(Math.max(0, callIdx - 300), callIdx);
+      if (around.indexOf("status === 'lobby'") < 0) {
+        fail('reapSeatsIfNeeded 必须限定 lobby 态（开局后席位固定，不能被心跳抖动踢掉）');
+      }
+      if (/mySeat\s*===\s*0/.test(around)) {
+        fail('reapSeatsIfNeeded 不得限定房主：房主掉线时无人回收，席位会被永久占住');
+      }
+    }
+  }
+  // 席位索引必须按 uid 重算，否则房主顺延（继承者搬到 0 号席）后
+  // 继承者设备会因找不到自己而把自己当被踢出。
+  if (pageSrc.indexOf('resolveMySeat(') < 0) {
+    fail('轮询后必须用 resolveMySeat 按 uid 重算席位（房主顺延会改变席位索引）');
+  }
+  if (!/const nextSeat = that\.resolveMySeat\(/.test(pageSrc)) {
+    fail('pollCloud 必须在判定被移出之前调用 resolveMySeat');
+  }
+  // 顺延必须保留房间主题：主题存在 0 号席的 roomThemeId 上，继承者从其它席位
+  // 复制会把它丢掉，房间主题静默退回默认。
+  {
+    const roomSrc = read('utils/room.js');
+    if (!/prevThemeId/.test(roomSrc) || !/heir\.roomThemeId\s*=/.test(roomSrc)) {
+      fail('reapStaleSeats 顺延时必须把 roomThemeId 带到新 0 号席');
+    }
+  }
+  // 观战者绝不能记账：mySeat=-1 时旧实现靠 players[seat] || players[0] 回退成房主，
+  // 观战一局就用自己的账号记一条房主的战绩并推上天梯榜。
+  if (!/if \(this\._spectating \|\| !\(this\.mySeat >= 0\)\) return;/.test(pageSrc)) {
+    fail('maybeRecordResult 必须拒绝观战者与无席位状态记账');
+  }
+  // 开局的两段写入非原子，快照失败必须回滚房间，否则房间永久卡在
+  // 「playing 但没有牌局快照」，所有设备都进不去也退不回。
+  {
+    const roomSrc = read('utils/room.js');
+    if (!/rolledBack/.test(roomSrc)) {
+      fail('cloudStartGame 快照写入失败时必须回滚房间状态');
+    }
+    if (!/mark && mark\.error/.test(roomSrc)) {
+      fail('cloudResetRoom 必须检查牌局标记的写入错误（PostgREST 风格不抛异常）');
     }
   }
 
   ok('席位回收 · 心跳 ' + (hbMs / 1000) + 's < 窗口 ' + (staleMs / 1000) + 's（' +
-    (staleMs / hbMs).toFixed(1) + ' 个周期）/ 房主顺延 / 主动离房即刻清席位');
+    (staleMs / hbMs).toFixed(1) + ' 个周期）/ 顺延保主题 / 按 uid 重算席位 / 观战不记账');
 })();
 
 // 7.14 荣誉头像框：必须按 uid 匹配（改昵称不能失效），且不能污染其他渲染。

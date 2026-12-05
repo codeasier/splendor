@@ -308,11 +308,16 @@ function reapStaleSeats(seats, nowMs) {
   let newHostUid = '';
   // 房主位掉了才需要顺延；没掉就保持原样
   if (list.length && !list[0].uid && !list[0].isAI) {
+    // 0 号席承载房间主题（见 utils/theme.js 的 withRoomTheme / fromSeats），
+    // 顺延必须把它原样带到新 0 号席，否则房间主题会静默退回默认主题。
+    const prevThemeId = list[0].roomThemeId;
     for (let i = 1; i < list.length; i += 1) {
       const s = list[i];
       if (s && s.uid && !s.isAI && !isSeatStale(s, nowMs)) {
         // 接班者搬到 0 号位，原位置空出
         const heir = Object.assign({}, s, { index: 0, type: 'self', ready: true });
+        if (prevThemeId !== undefined) heir.roomThemeId = prevThemeId;
+        else delete heir.roomThemeId;
         list[0] = heir;
         list[i] = vacantSeat(s, i);
         newHostUid = String(heir.uid);
@@ -553,7 +558,9 @@ async function cloudCreateRoom(room, state) {
       turn_limit: normTurnLimit(room.turnLimit),
       seats: T.withRoomTheme(room.seats, T.roomId(room)),
       status: room.status || 'lobby',
-      // 观战默认关闭：好友局才需要，默认放开等于把所有人手牌公开
+      // 观战开关：与 createRoom 保持同一口径（缺省开启）。
+      // 这里只能写真实值 true/false，不做「缺省即开启」—— 老房间没有这个列时
+      // 默认开启等于替房主公开手牌，必须按「不允许」处理。
       allow_spectate: room.allowSpectate === true,
       version: 1,
       updated_at: nowIso()
@@ -755,6 +762,11 @@ async function cloudKickSeat(code, index, callerUid, expectedUid, attempt) {
 /**
  * 房主开局：同一个 CAS 里把房间置为 playing 并落席位，
  * 再把牌局快照写成 version=1（重开一局时版本归零，避免旧版本号干扰乐观锁）。
+ *
+ * ⚠️ 两段写入非原子，必须自己兜底：房间已是 playing 却没有牌局快照时，
+ * 所有设备的 enterCloudGame 都会命中 `if (!res.ok) return;` 静默返回，
+ * 永久停在房间层；房主的 pushCloudState 又因 _cloudVersion 未更新全部 conflict。
+ * 因此快照写入失败时必须把房间回滚成 lobby，让房主能重新点一次「开始牌局」。
  */
 async function cloudStartGame(code, state, expectedRoomVersion, seats) {
   if (!hasCloud()) return offline();
@@ -771,7 +783,19 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
     const g = await cloudClient.database.from(GAME_TABLE).upsert({
       code: code, state: snapshot, version: 1, updated_at: nowIso()
     });
-    if (g.error) return { ok: false, error: errMsg(g.error) };
+    if (g.error) {
+      // 回滚房间状态：否则这里一旦失败（网络抖动 / 表权限），房间就永久
+      // 卡在「playing 但没有牌局」，任何人都无法再开局，也退不回大厅。
+      const back = await cloudClient.database.from(ROOM_TABLE)
+        .update({ status: 'lobby', version: next + 1, updated_at: nowIso() })
+        .eq('code', code).eq('version', next).select('version');
+      return {
+        ok: false,
+        rolledBack: !!(back && !back.error),
+        version: back && !back.error ? next + 1 : next,
+        error: '牌局快照写入失败，已退回大厅：' + errMsg(g.error)
+      };
+    }
     return { ok: true, version: next, gameVersion: 1 };
   } catch (e) {
     return { ok: false, error: (e && e.message) || '网络异常，请重试' };
@@ -782,15 +806,32 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
  * 一局结束后回到大厅：清空准备状态，等房主再次开始。
  * 同时把牌局快照写成 { lobby: true }，其他设备轮询到该标记就切回大厅，
  * 否则它们会一直停在已结束的牌桌上等不到重开。
+ *
+ * 牌局标记写入失败必须如实上报：PostgREST 风格不抛异常，错误在返回值的
+ * error 字段里。旧实现只 try/catch 而不检查 error，写失败时静默成功，
+ * 其他设备收不到标记、永远停在已结束牌桌，房主还会被自己的轮询拉回去。
  */
 async function cloudResetRoom(code, seats, expectedVersion) {
   const res = await cloudUpdateRoom(code, { status: 'lobby', seats: seats }, expectedVersion);
   if (!res.ok || !hasCloud()) return res;
   try {
-    await cloudClient.database.from(GAME_TABLE).upsert({
+    const mark = await cloudClient.database.from(GAME_TABLE).upsert({
       code: code, state: { lobby: true }, version: 0, updated_at: nowIso()
     });
-  } catch (e) { /* 标记失败不影响回大厅，下一轮开始会覆盖快照 */ }
+    if (mark && mark.error) {
+      return {
+        ok: false,
+        version: res.version,
+        error: '回大厅标记写入失败，其他玩家可能还停在牌桌：' + errMsg(mark.error)
+      };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      version: res.version,
+      error: '回大厅标记写入失败，其他玩家可能还停在牌桌：' + ((e && e.message) || '网络异常')
+    };
+  }
   return res;
 }
 
@@ -844,7 +885,11 @@ async function cloudJoinRoom(code, profile) {
         name: Nick.maskName(p.nickname),
         nickname: Nick.maskName(p.nickname),
         avatar: p.avatar,
-        avatarUrl: p.avatarUrl || '',
+        // 席位里绝不能放图片：房间行每 1.2s 轮询一次，塞 data URI 会把同步
+        // 流量放大十几倍。p.avatarUrl 是本机临时文件路径（chooseAvatar 产物），
+        // 别的设备根本读不到，写上去只会让对方渲染出一个坏图。
+        // 头像一律由 uid 单独查资料表补齐（见 utils/user.js 的 fetchProfiles）。
+        avatarUrl: '',
         type: 'remote',
         joined: true,
         ready: false,

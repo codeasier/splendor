@@ -154,8 +154,9 @@ check('跨设备加入在本机适配器下应如实报错', function () {
  * 覆盖：未注入时离线降级、建房 / 快照读写、version 乐观锁、好友入席。
  * ------------------------------------------------------------------ */
 
-function mockCloudClient() {
+function mockCloudClient(failTables) {
   const store = { splendor_rooms: [], splendor_games: [] };
+  const broken = failTables || {};
   function from(table) {
     const filters = [];
     let patch = null;
@@ -169,6 +170,9 @@ function mockCloudClient() {
       return list;
     }
     function execute() {
+      // 故障注入：让指定表的写入整体失败，用于验证调用方的回滚分支。
+      // PostgREST 风格不抛异常，错误只出现在返回值的 error 字段里。
+      if (broken[table]) return { data: null, error: { message: '模拟写入失败：' + table } };
       if (writeRow) {
         const i = store[table].findIndex(function (r) { return r.code === writeRow.code; });
         if (i >= 0) store[table][i] = Object.assign({}, store[table][i], writeRow);
@@ -577,7 +581,70 @@ async function cloudChecks() {
   console.log('ALL MULTIPLAYER CHECKS PASSED');
 }
 
-cloudChecks().catch(function (err) {
-  console.error('FAIL  云端 RoomAdapter：', (err && err.stack) || err);
-  process.exit(1);
-});
+/**
+ * 开局写入非原子的回归：房间已切到 playing 但牌局快照写失败时，
+ * 必须把房间回滚成 lobby。否则所有设备的 enterCloudGame 都会命中
+ * `if (!res.ok) return;` 静默返回，永久停在房间层；房主的 pushCloudState
+ * 又因版本号未更新全部 conflict —— 整个房间彻底不可用。
+ */
+async function startGameRollbackChecks() {
+  const mock = mockCloudClient({ splendor_games: true });
+  R.attachCloud(mock);
+  assert.equal(R.hasCloud(), true);
+
+  const host = R.defaultProfile();
+  host.uid = 'rollback-host';
+  const room = R.createRoom({ playerCount: 2, profile: host, turnLimit: 30 });
+  const created = await R.cloudCreateRoom(room, null);
+  assert.equal(created.ok, true, '建房应成功（牌局表故障不影响大厅阶段）');
+
+  const seats = room.seats.map(function (s, i) {
+    return Object.assign({}, s, { index: i, joined: true, ready: true });
+  });
+  const state = E.createGame({ playerCount: 2, seats: seats });
+  const started = await R.cloudStartGame(room.code, state, created.version, seats);
+  assert.equal(started.ok, false, '牌局快照写失败时开局必须报错');
+  assert.equal(started.rolledBack, true, '必须回滚房间状态');
+  assert.ok(started.error.indexOf('已退回大厅') >= 0, '错误文案应说明已退回大厅');
+
+  const pulled = await R.cloudPullRoom(room.code);
+  assert.equal(pulled.ok, true);
+  assert.equal(pulled.room.status, 'lobby', '回滚后房间必须回到 lobby，否则房间永久卡死');
+
+  R.attachCloud(null);
+  R.clear();
+  console.log('PASS  开局非原子 · 快照写失败时回滚房间 / 不留 playing 悬空态');
+}
+
+/**
+ * 回大厅标记写入失败的回归：旧实现只 try/catch 而不检查 error，
+ * 写失败时静默成功，其他设备收不到标记、永远停在已结束的牌桌。
+ */
+async function resetRoomMarkChecks() {
+  const mock = mockCloudClient({ splendor_games: true });
+  R.attachCloud(mock);
+  assert.equal(R.hasCloud(), true);
+
+  const host = R.defaultProfile();
+  host.uid = 'reset-host';
+  const room = R.createRoom({ playerCount: 2, profile: host, turnLimit: 30 });
+  const created = await R.cloudCreateRoom(room, null);
+  assert.equal(created.ok, true);
+
+  const seats = room.seats.map(function (s, i) { return Object.assign({}, s, { index: i, ready: true }); });
+  const reset = await R.cloudResetRoom(room.code, seats, created.version);
+  assert.equal(reset.ok, false, '牌局标记写失败时必须如实报错，不能静默成功');
+  assert.ok(reset.error.indexOf('其他玩家') >= 0, '错误文案应点明影响范围');
+
+  R.attachCloud(null);
+  R.clear();
+  console.log('PASS  回大厅标记 · 写入失败如实上报 / 不静默成功');
+}
+
+cloudChecks()
+  .then(startGameRollbackChecks)
+  .then(resetRoomMarkChecks)
+  .catch(function (err) {
+    console.error('FAIL  云端 RoomAdapter：', (err && err.stack) || err);
+    process.exit(1);
+  });

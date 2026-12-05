@@ -357,6 +357,9 @@ function validateTake(state, gems) {
     if (gems.length === 2) return null;
     if (gems.length === 3) return '拿同色筹码必须一次拿 2 枚';
     if (avail <= 1) return null; // C：全桌只剩这一种颜色
+    // 全桌可选颜色不足 3 种时，「另选 2 种不同色」根本凑不出来，
+    // 引导文案必须按实际可选数量给，否则玩家照提示做还是过不了校验。
+    if (avail === 2) return '全桌只剩 2 种可选颜色，请再选 1 种不同色';
     return '再选 1 枚同色，或另选 2 种不同色';
   }
   for (let i = 0; i < keys.length; i++) {
