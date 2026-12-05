@@ -627,13 +627,20 @@ const boot = `
  *     → 文件在 pages/index（深度 2），../../ 正好回到根，结果为 assets/x.png
  */
 /**
- * H5 预览专用：大厅样式改用外链图片。
+ * H5 预览专用：把大厅素材内联成 base64 data URI。
  * ------------------------------------------------------------------
- * 小程序端必须内联 base64（WXSS 不接受包内本地图片路径），但把 600KB+
- * 的 base64 塞进单文件 index.html 会顶破 2MB 单文件上限。
- * build-lobby-inline.py 已把**同一批无损字节**导出到 preview/h5-assets/
- * 并写好 manifest，这里按映射把模板占位路径换成外链：两边像素完全一致，
- * 且 H5 与小程序看到的是同一张图，不存在「预览正常、真机丢图」的偏差。
+ * 曾经这里走 preview/h5-assets/ 相对路径外链，理由是「省体积，避免单文件
+ * >2MB」。那是错的：应用预览卡是 Web 容器，只保证 index.html 这一个文件
+ * 自包含，同级目录的相对路径在容器里全部 404 —— 大厅 52 张像素素材一张
+ * 都加载不出来，只剩文字和细线边框。
+ *
+ * 这个缺陷长期被掩盖：index.wxss 里 55 个旧 guild-* 定义是纯 CSS 渐变、
+ * 不依赖图片，它们覆盖像素版后「看起来有样式」（旧版拟物大厅）。删除这些
+ * 旧定义后像素版 CSS 生效，图片缺失才暴露出来。
+ *
+ * 现在直接内联，与小程序端 pages/index/lobby-pixel.generated.wxss 用的是
+ * **同一批字节**（都由 build-lobby-inline.py 产出），H5 与小程序所见一致。
+ * 实测 index.html 约 1.98MiB，仍在 2MiB 单文件上限内。
  */
 function h5LobbyCss() {
   const tpl = fs.readFileSync(path.join(ROOT, 'preview/lobby-pixel.template.wxss'), 'utf8');
@@ -642,7 +649,8 @@ function h5LobbyCss() {
   return tpl.replace(/url\("(\.\.\/\.\.\/assets\/lobby2\/[^"]+)"\)/g, function (whole, key) {
     const f = manifest[key];
     if (!f) throw new Error('h5-assets manifest 缺少映射：' + key);
-    return 'url("preview/h5-assets/' + f + '")';
+    const buf = fs.readFileSync(path.join(ROOT, 'preview/h5-assets', f));
+    return 'url("data:image/webp;base64,' + buf.toString('base64') + '")';
   });
 }
 
@@ -662,7 +670,7 @@ function resolveWxssUrls(rel, depth) {
   return out.replace(/@import\s+["']([^"']+)["']\s*;/g, function (_, f) {
     const child = path.posix.join(path.posix.dirname(rel), f);
     if (child === 'pages/index/lobby-pixel.generated.wxss') {
-      return '\n/* H5: 大厅图片走 preview/h5-assets 外链，避免单文件 >2MB */\n'
+      return '\n/* H5: 大厅图片内联 base64 —— 应用卡容器只保证 index.html 自包含 */\n'
         + h5LobbyCss() + '\n';
     }
     return '\n/* ' + child + ' */\n' + resolveWxssUrls(child, depth + 1) + '\n';

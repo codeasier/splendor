@@ -948,10 +948,10 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
   if (!srcLine || !/'lobby-final'/.test(srcLine[0])) {
     bad('build-lobby-inline.py 的 SRC 必须指向已核对的 lobby-final，不能回流旧轮素材');
   }
-  // H5 预览外链清单：保证 H5 与小程序看到的是同一批字节
+  // H5 预览素材清单：保证 H5 与小程序看到的是同一批字节
   const manifestPath = path.join(ROOT, 'preview/h5-assets/manifest.json');
   if (!fs.existsSync(manifestPath)) {
-    bad('缺少 preview/h5-assets/manifest.json，H5 预览会回退到 2MB+ 的内联 base64');
+    bad('缺少 preview/h5-assets/manifest.json，H5 预览无法内联大厅素材');
   } else {
     const tplSrc = read('preview/lobby-pixel.template.wxss');
     const keys = (tplSrc.match(/\.\.\/\.\.\/assets\/lobby2\/[^"')]+\.png/g) || []);
@@ -959,7 +959,28 @@ const reqRe = /require\(['"]([^'"]+)['"]\)/g;
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     const missing = uniq.filter(function (k) { return !manifest[k]; });
     if (missing.length) {
-      bad('H5 外链清单缺 ' + missing.length + ' 项，例如 ' + missing[0]);
+      bad('H5 素材清单缺 ' + missing.length + ' 项，例如 ' + missing[0]);
+    }
+  }
+
+  // 应用预览卡是 Web 容器，只保证 index.html 这一个文件自包含 —— 同级目录的
+  // 相对路径在容器里全部 404。历史上大厅素材走 preview/h5-assets/ 外链，
+  // 52 张像素图一张都加载不出来，只剩文字和细线边框；缺陷被 index.wxss 里
+  // 55 个纯 CSS 渐变的旧 guild-* 定义掩盖，删掉旧定义后才暴露。
+  const previewPath = path.join(ROOT, 'index.html');
+  if (fs.existsSync(previewPath)) {
+    const html = fs.readFileSync(previewPath, 'utf8');
+    const external = (html.match(/url\(["']?(?!data:)[^)"']*h5-assets[^)"']*["']?\)/g) || []);
+    if (external.length) {
+      bad('index.html 仍有 ' + external.length + ' 处 h5-assets 外链 —— 应用卡容器会 404，大厅图片全空');
+    }
+    const lobbyInline = (html.match(/data:image\/webp;base64/g) || []).length;
+    if (lobbyInline < 52) {
+      bad('index.html 内联图片只有 ' + lobbyInline + ' 张（应 ≥52），大厅素材可能没内联');
+    }
+    const bytes = Buffer.byteLength(html);
+    if (bytes >= 2 * 1024 * 1024) {
+      bad('index.html ' + (bytes / 1024 / 1024).toFixed(3) + 'MiB，已达 2MiB 单文件上限，预览编译会被拒');
     }
   }
 
