@@ -683,6 +683,59 @@ function pickVM(state, ui, seat, takeError, needDiscard) {
   return out;
 }
 
+/**
+ * 退还筹码弹层的视图模型。
+ * ------------------------------------------------------------------
+ * 背景：旧版把退还做成「主界面点头像筹码 +1，再点筹码右下角 19px 的『−』−1」。
+ * 38px 的圆盘上压着一个语义相反的 19px 热区，退同色多枚时必然误触。
+ * 现在把整个退还操作搬进独立弹层，每一色占一整行、增减分列两端，
+ * 热区互不重叠，且点「+」即真正退还一枚（引擎支持部分退还，见
+ * utils/game-engine.js 的 discard 分支），不需要再攒批确认。
+ *
+ * @param {object} state 对局状态
+ * @param {object} ui    界面状态（取 discardPlan 作为「本次已退」记录）
+ * @param {number} seat  本机席位
+ */
+function discardVM(state, ui, seat) {
+  const p = state.players[seat] || { tokens: {} };
+  const pending = state.pendingDiscard || 0;
+  const total = ALL.reduce(function (sum, g) { return sum + (p.tokens[g] || 0); }, 0);
+  // 本次弹层会话里各色已退了几枚。这里不能读 discardPlan ——
+  // 每退一枚都直接提交给引擎，applyPlayerAction 会把 discardPlan 清空。
+  // 用独立计数器仅作「这一轮退过什么」的视觉回执，不参与规则判定。
+  const done = ui.discardDone || {};
+  const rows = ALL.map(function (g) {
+    const held = p.tokens[g] || 0;
+    const picked = done[g] || 0;
+    return {
+      key: g,
+      label: META[g].label,
+      gemClass: 'gem-' + g,
+      coinClass: 'coin-' + g,
+      isGold: g === 'gold',
+      held: held,
+      heldText: String(held),
+      picked: picked,
+      pickedText: String(picked),
+      // 上限是「当前持有量」——退一枚引擎扣一枚，所以 canAdd 会自然收回
+      canAdd: held > 0,
+      canSub: false,
+      empty: held === 0,
+      style: gemStyle(g)
+    };
+  });
+  return {
+    open: !!ui.showDiscard,
+    pending: pending,
+    pendingText: String(pending),
+    total: total,
+    totalText: String(total),
+    rows: rows,
+    canAutoFill: pending > 0 && total >= pending,
+    canClose: pending <= 0
+  };
+}
+
 /* ---------- 多人房间 / 玩家详情视图模型 ---------- */
 
 function avatarHue(key) {
@@ -2267,6 +2320,8 @@ function buildViewModel(state, ui, layout, ctx) {
     // 归还流程：攒批后一次确认（不再点一枚退一枚）
     discardPlanCount: (ui.discardPlan || []).length,
     discardPlanText: gemsText(tallyGems(ui.discardPlan || [])),
+    // 退还弹层：独立窗口处理超上限退还，热区互不重叠
+    discard: discardVM(state, ui, seat),
     selectionCount: sel.length,
     confirmLabel: pick.label,
     canConfirm: pick.canSubmit && isMyTurn,
@@ -2349,6 +2404,10 @@ function freshUI(config) {
     // 退还流程的暂存选篮：攒够 pendingDiscard 枚再一次性提交，
     // 与 selectedGems 分开，避免两种选篮互相污染
     discardPlan: [],
+    // 退还弹层开关。筹码超过 10 枚时强制弹出（也可以从工作台入口再次打开），
+    // 目的是把「加一枚」和「撤回一枚」拆到两个互不重叠的热区里 ——
+    // 旧实现把 19px 的「−」压在 38px 筹码圆盘右下角，同色连退时必然误触。
+    showDiscard: false,
     toast: '',
     detail: null,
     nobleDetailId: '',
@@ -3001,6 +3060,21 @@ Page(withTapSound({
           that.setData({ toast: '' });
         }, 1400);
       }
+    }
+    // 退还筹码：筹码超上限时自动弹出独立退还层。
+    // 旧版让玩家在主界面点头像筹码（38px 圆盘里压着 19px 的「−」），
+    // 同色连退必然误触；搬进弹层后增减分列两端，热区不再重叠。
+    // 退够（pendingDiscard 归 0）就自动收起，玩家不用手动关。
+    if (this.state && this.state.pendingDiscard > 0 &&
+        this.state.current === this.mySeat && !this.state.gameOver &&
+        this.ui.screen === 'game' && !this._spectating) {
+      if (!this.ui.showDiscard) {
+        this.ui.showDiscard = true;
+        this.ui.discardDone = {};
+      }
+    } else if (this.ui.showDiscard) {
+      this.ui.showDiscard = false;
+      this.ui.discardDone = {};
     }
     this.setData(buildViewModel(this.state, this.ui, this._layout, {
       room: this.room, profile: this.profile, mySeat: this.mySeat,
@@ -5025,48 +5099,10 @@ Page(withTapSound({
     this.refresh('已清除所选');
   },
 
-  /**
-   * 退还流程：点自己的筹码加入「本次退还」，攒够再确认。
-   *
-   * 官方规则（Splendor 规则书「Selecting Tokens」）：回合末持有 >10 枚时，
-   * 玩家「可退还任意颜色的筹码，包含黄金」，直到只剩 10 枚为止，**不限颜色种类**。
-   * 旧实现把「再点同色」当成撤回，等于强制玩家每色最多退 1 枚，是错的：
-   * 手里 5 白 + 5 蓝、要退 3 枚时根本选不满。现在点一次加 1 枚（同色可累加，
-   * 上限为该色持有量），撤回改由筹码上的「−」小按钮显式承担，两种操作不再争抢
-   * 同一个点击。（规则以官方最新规则书为准）
-   */
-  onTapDiscardPlan(event) {
-    const s = this.state;
-    if (!s || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
-    const key = event.currentTarget.dataset.key;
-    if (ALL.indexOf(key) < 0) return;                 // 只认 6 种合法筹码
-    const plan = this.ui.discardPlan || [];
-    if (plan.length >= s.pendingDiscard) {
-      this.refresh('已选满 ' + s.pendingDiscard + ' 枚，点筹码上的「−」可撤回');
-      return;
-    }
-    const held = s.players[this.mySeat].tokens[key] || 0;
-    if (held - countIn(plan, key) <= 0) {
-      this.refresh('该颜色已全部加入退还篮');
-      return;
-    }
-    plan.push(key);
-    this.ui.discardPlan = plan;
-    this.refresh('');
-  },
-
-  /** 从退还篮撤回 1 枚（同色多枚时逐枚减）；与「再点同色累加」彻底解耦 */
-  onRemoveDiscardPlan(event) {
-    const s = this.state;
-    if (!s || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
-    const key = event.currentTarget.dataset.key;
-    const plan = this.ui.discardPlan || [];
-    const at = plan.lastIndexOf(key);
-    if (at < 0) return;
-    plan.splice(at, 1);
-    this.ui.discardPlan = plan;
-    this.refresh('已撤回 1 枚' + (META[key] ? META[key].label : key));
-  },
+  // 旧的「攒批退还」两个入口（onTapDiscardPlan / onRemoveDiscardPlan）已删除：
+  // 退还现在走独立弹层（openDiscard / onDiscardOne / onDiscardAll），
+  // 点一次「+」立即退一枚提交给引擎，不再需要暂存篮与撤回按钮。
+  // 保留「主界面筹码不可点」这条约束：筹码所在的那一行只显示，不绑事件。
 
   onPass() {
     if (this.state.current !== this.mySeat || this.state.gameOver || this.state.pendingDiscard > 0) return;
@@ -5095,11 +5131,75 @@ Page(withTapSound({
     });
   },
 
-  /** 退还模式下点击自己的筹码：加入退还暂存（攒够再确认），点已选的则撤回 */
-  onTapMyToken(event) {
+  /* ---------- 退还筹码弹层 ---------- */
+
+  /** 打开退还弹层（超上限时自动调用，也可从工作台入口手动打开） */
+  openDiscard() {
     const s = this.state;
-    if (s.current !== this.mySeat || s.pendingDiscard <= 0) return;
-    this.onTapDiscardPlan(event);
+    if (!s || s.gameOver || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
+    this.ui.showDiscard = true;
+    this.ui.discardDone = {};
+    this.ui.discardPlan = [];
+    this.refresh('');
+  },
+
+  /** 关闭退还弹层：只有在已经退够（pendingDiscard 归 0）时才允许关 */
+  onCloseDiscard() {
+    const s = this.state;
+    if (s && s.pendingDiscard > 0) return;   // 还没退够，不允许关掉逃过规则
+    this.ui.showDiscard = false;
+    this.ui.discardDone = {};
+    this.refresh('');
+  },
+
+  /**
+   * 退掉一枚指定颜色的筹码。
+   * ------------------------------------------------------------------
+   * 关键点：每一次点击都**立即提交给引擎**，而不是攒批。
+   * 引擎的 discard 分支允许 gems.length < pendingDiscard（部分退还），
+   * 返回 needDiscard=true + 剩余数，回合不结束；退到 0 才 endTurn。
+   * 所以「点一个 + 就退掉一个」是规则允许的，不需要额外确认步骤。
+   */
+  onDiscardOne(event) {
+    const s = this.state;
+    if (!s || s.gameOver || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
+    const key = event.currentTarget.dataset.key;
+    if (ALL.indexOf(key) < 0) return;
+    const p = s.players[this.mySeat];
+    if (!p || (p.tokens[key] || 0) <= 0) {
+      this.refresh('该颜色已无筹码可退');
+      return;
+    }
+    const done = this.ui.discardDone || {};
+    done[key] = (done[key] || 0) + 1;
+    this.ui.discardDone = done;
+    // 提交前先把弹层标记为「本次仍要开着」：applyPlayerAction 不碰 showDiscard，
+    // 但退够之后 endTurn 会清 pendingDiscard，下面 refresh 时弹层会自动收起。
+    this.applyPlayerAction({ type: 'discard', gems: [key] });
+  },
+
+  /** 一键退够：从持有量最多的颜色开始凑满 pendingDiscard */
+  onDiscardAll() {
+    const s = this.state;
+    if (!s || s.gameOver || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
+    const p = s.players[this.mySeat];
+    if (!p) return;
+    const need = s.pendingDiscard;
+    const pool = ALL.map(function (g) { return { key: g, n: p.tokens[g] || 0 }; })
+      .filter(function (x) { return x.n > 0; })
+      .sort(function (a, b) { return b.n - a.n; });   // 多的先退，减少颜色跨度
+    const gems = [];
+    for (let i = 0; i < pool.length && gems.length < need; i++) {
+      for (let k = 0; k < pool[i].n && gems.length < need; k++) gems.push(pool[i].key);
+    }
+    if (!gems.length) {
+      this.refresh('没有可退还的筹码');
+      return;
+    }
+    const done = this.ui.discardDone || {};
+    gems.forEach(function (g) { done[g] = (done[g] || 0) + 1; });
+    this.ui.discardDone = done;
+    this.applyPlayerAction({ type: 'discard', gems: gems });
   },
 
   onTapCard(event) {

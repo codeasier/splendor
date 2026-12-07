@@ -1004,6 +1004,97 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .noble-area.is-compact .noble-req { width: 14px; height: 15px; }
 .noble-area.is-compact .noble-req text { font-size: 8px; }
 
+/* ---------- 7.0 退还筹码弹层 ----------
+   背景：旧版在主界面 38px 的筹码圆盘右下角压了 19px 的「−」热区，
+   同色连退多枚时两个语义相反的热区重叠，必然误触。
+   这里每一色独占一整行，减（如果有）在左、加在右，间距约 200px。
+   设计上不给「撤销」入口 —— 退错一枚直接重新拿取即可，
+   摆一个撤销按钮等于把刚消灭的相反语义又请回来。 */
+.discard-dialog { width: 520px; padding: 14px 18px 12px; }
+.discard-head { gap: 3px; margin-bottom: 10px; padding-bottom: 9px; }
+.discard-headline { display: flex; align-items: baseline; gap: 5px; }
+.discard-pending-num {
+  font-family: Georgia, serif; font-size: 26px; font-weight: 700; line-height: 1;
+  color: #ff9a6a; text-shadow: 0 2px 8px rgba(0, 0, 0, .85);
+}
+.discard-pending-label { font-size: 12px; color: #e2be9a; }
+.discard-headline-sep { font-size: 12px; color: rgba(226, 190, 154, .5); }
+.discard-held { font-size: 12px; color: #cbb094; }
+
+.discard-body { display: flex; flex-direction: column; gap: 5px; }
+.discard-row {
+  display: flex; align-items: center; gap: 10px;
+  height: 44px; padding: 0 10px; box-sizing: border-box;
+  border-radius: 9px; border: 1px solid rgba(243, 212, 139, .2);
+  background: linear-gradient(180deg, rgba(58, 28, 44, .62), rgba(24, 10, 18, .74));
+  transition: none;
+}
+/* 已退过的行高亮，给玩家「这一色我动过」的回执 */
+.discard-row.is-active {
+  border-color: rgba(255, 154, 106, .72);
+  background: linear-gradient(180deg, rgba(96, 44, 40, .68), rgba(38, 14, 18, .8));
+}
+/* 持有为 0 的行压暗但不隐藏：让玩家看到「我没有这色」，而不是以为漏了 */
+.discard-row.is-empty { opacity: .4; }
+
+.discard-id { display: flex; align-items: center; gap: 7px; width: 108px; flex-shrink: 0; }
+.discard-coin {
+  width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%;
+  border: 1.5px solid rgba(243, 212, 139, .6);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 215, .5), 0 2px 5px rgba(0, 0, 0, .7);
+}
+.discard-name { font-size: 13px; font-weight: 600; color: #f3dcb4; }
+
+.discard-held-box {
+  display: flex; align-items: baseline; gap: 2px;
+  width: 52px; flex-shrink: 0; justify-content: flex-end;
+}
+.discard-held-num {
+  font-family: Georgia, serif; font-size: 17px; font-weight: 700; line-height: 1;
+  color: #ffe9b8; font-variant-numeric: tabular-nums;
+}
+.discard-held-unit { font-size: 10px; color: #b99a78; }
+
+/* 操作区占满剩余宽度：已退计数贴左，+ 按钮贴右，两者间距一整行 */
+.discard-ops {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.discard-picked {
+  font-size: 11px; font-weight: 600; color: #ffb89a; letter-spacing: .5px;
+  white-space: nowrap;
+}
+.discard-picked.is-void { color: rgba(203, 176, 148, .38); }
+
+/* 44px 行的中心放 34px 热区，实际可点范围约 40x40，远大于旧版 19px */
+.discard-op {
+  width: 34px; height: 34px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; box-sizing: border-box;
+}
+.discard-op.is-plus {
+  border: 1.5px solid #ffd98e;
+  background: linear-gradient(180deg, #4a8c5e, #1f4a30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .7);
+}
+.discard-op.is-plus text {
+  font-family: Georgia, serif; font-size: 22px; font-weight: 700; line-height: 1;
+  color: #eafff0; text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
+}
+.discard-op.is-plus:active { transform: translateY(2px); }
+/* 空位保留同样尺寸，保证各行「+」严格同列，不会因为某行没有按钮而错位 */
+.discard-op.is-void { border: 1.5px dashed rgba(243, 212, 139, .16); background: none; box-shadow: none; }
+
+.discard-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 11px; padding-top: 10px;
+  border-top: 1px solid rgba(243, 212, 139, .28);
+}
+.discard-hint { font-size: 11px; color: #cfa9b8; line-height: 1.4; }
+.discard-foot-btns { display: flex; gap: 8px; flex-shrink: 0; }
+.discard-auto { min-width: 78px; height: 34px; line-height: 32px; font-size: 12px; }
+.discard-done { min-width: 68px; height: 34px; line-height: 32px; font-size: 12px; }
+
 /* ---------- 7.1 多贵族挑选弹层 / 等待横幅 / 贵族展演 ---------- */
 .noble-dialog { width: 460px; padding: 14px 18px 12px; }
 .noble-pick-row { display: flex; gap: 14px; justify-content: center; margin-top: 10px; }
@@ -1210,6 +1301,29 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 /* 超过 10 枚：总量转警示色，与「请退还筹码」的状态行互相印证 */
 .vault-total-num.is-over { color: #ff9f86; text-shadow: 0 0 8px rgba(255, 120, 90, .45); }
 .vault-group { display: flex; align-items: center; gap: 7px; }
+/* 退还入口：筹码本体不再可点，只留这一个按钮打开独立弹层。
+   旧版把「点筹码 +1」和筹码右下角 19px 的「−1」叠在一起，同色连退必然误触。 */
+.vault-discard-entry {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  height: 30px; margin-top: 5px; padding: 0 12px; box-sizing: border-box;
+  border-radius: 15px; border: 1.5px solid rgba(255, 154, 106, .8);
+  background: linear-gradient(180deg, rgba(120, 52, 40, .82), rgba(58, 20, 18, .9));
+  box-shadow: inset 0 1px 0 rgba(255, 216, 190, .3), 0 2px 8px rgba(0, 0, 0, .7);
+  animation: vaultDiscardPulse 1.6s ease-in-out infinite;
+}
+.vault-discard-text {
+  font-size: 12px; font-weight: 700; color: #ffd9c8; letter-spacing: .5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
+}
+.vault-discard-arrow { font-size: 14px; line-height: 1; color: #ffb89a; }
+.vault-discard-hover { transform: translateY(1px); }
+@keyframes vaultDiscardPulse {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 216, 190, .3), 0 2px 8px rgba(0, 0, 0, .7); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 216, 190, .45), 0 2px 14px rgba(255, 120, 90, .55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-discard-entry { animation: none; }
+}
 .vault-label {
   width: 52px; flex-shrink: 0; font-size: 11px; font-weight: 600;
   color: #efcfa4; letter-spacing: .2px; text-align: right;
@@ -1303,15 +1417,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
 .vault-gold-gap { width: 48px; height: 32px; }
 .vault-coin.vault-hover { transform: translateY(2px); }
 /* 退还模式：保留底层宝石 SVG（不得用 background 简写覆盖 background-image），仅用红光边框区分选中态 */
-.vault-coin.can-discard { border-color: #ff9a6a; animation: vaultPulse 1.2s infinite; cursor: pointer; }
-.vault-coin.can-discard.is-zero { animation: none; border-color: rgba(255, 154, 106, .3); }
-.vault-coin.is-picked {
-  border-color: #ff6a5c;
-  box-shadow:
-    0 0 0 2px rgba(255, 106, 92, .92),
-    0 0 12px rgba(255, 86, 72, .55),
-    inset 0 0 10px rgba(255, 76, 62, .45);
-}
 /* 拿取 / 购买阶段逐列 +n / −n 实时预览角标 */
 .vault-coin .vault-col-delta {
   position: absolute; top: -8px; right: -4px; z-index: 4;
@@ -1328,29 +1433,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   box-shadow: 0 1px 4px rgba(0, 0, 0, .65);
 }
 /* 退还篮同色多枚：右上角金章显示已选枚数，右下「−」逐枚撤回。 */
-.vault-coin .vault-picked-badge {
-  position: absolute; top: -7px; right: -4px; z-index: 4;
-  min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box;
-  border-radius: 9px; line-height: 16px; text-align: center;
-  font-family: Georgia, serif; font-size: 10.5px; font-weight: 700;
-  color: #341705; text-shadow: none;
-  background: linear-gradient(180deg, #ffe6b3, #df9a42);
-  border: 1px solid #fff2d0; box-shadow: 0 2px 6px rgba(0, 0, 0, .72);
-}
-.vault-coin .vault-picked-minus {
-  position: absolute; bottom: -6px; right: -4px; z-index: 5;
-  width: 19px; height: 19px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(180deg, #832b34, #41121c);
-  border: 1px solid #ffb18c; box-shadow: 0 2px 6px rgba(0, 0, 0, .72);
-}
-.vault-coin .vault-picked-minus::after {
-  content: ''; position: absolute; left: -13px; right: -13px; top: -13px; bottom: -13px;
-}
-.vault-coin .vault-picked-minus text {
-  font-family: Georgia, serif; font-size: 14px; line-height: 1;
-  color: #ffe7c4; text-shadow: 0 1px 2px #000;
-}
 
 /* 操作区：4 行宽裕排布（标题 / 摘要+确认总量 / 主次按钮 / 底部提示），不再贴底压框 */
 .tray-right {
@@ -1983,11 +2065,6 @@ page, .viewport { width: 100vw; height: 100vh; overflow: hidden; }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes turnBreath { 0%, 100% { opacity: .9; } 50% { opacity: 1; } }
-@keyframes vaultPulse {
-  0% { box-shadow: 0 0 0 0 rgba(255, 154, 106, .7); }
-  70% { box-shadow: 0 0 0 8px rgba(255, 154, 106, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 154, 106, 0); }
-}
 
 /* ---------- 11. 多人房间版：顶部对手席位铭牌 / 大厅 / 玩家详情 / 资料 ---------- */
 /* 顶部对手席位条：按对手数决定卡宽，2 人局不把单卡拉满整条（否则数字被拉得很空） */

@@ -125,6 +125,62 @@
       </view>
     </view>
 
+    <!-- ========== 退还筹码弹层 ==========
+         筹码超过 10 枚时自动弹出，退够自动收起。
+         做成独立窗口是因为旧版在主界面 38px 筹码圆盘右下角压了 19px 的「−」
+         热区，同色连退多枚时两个语义相反的热区重叠，必然误触。
+         这里每一色占一整行，减放在行首、加放在行尾，热区相距整行宽度。 -->
+    <view wx:if="{{discard.open}}" class="overlay discard-overlay" catchtap="noop">
+      <view class="dialog discard-dialog" catchtap="noop">
+        <view class="dialog-head discard-head">
+          <text class="dialog-title">退还筹码</text>
+          <view class="discard-headline">
+            <text class="discard-pending-num">{{discard.pendingText}}</text>
+            <text class="discard-pending-label">枚待退</text>
+            <text class="discard-headline-sep">·</text>
+            <text class="discard-held">持有 {{discard.totalText}}</text>
+          </view>
+        </view>
+
+        <view class="discard-body">
+          <view wx:for="{{discard.rows}}" wx:key="key"
+                class="discard-row {{item.empty ? 'is-empty' : ''}} {{item.picked > 0 ? 'is-active' : ''}}">
+            <!-- 左：颜色标识 + 名称 + 当前持有 -->
+            <view class="discard-id">
+              <view class="discard-coin gem-icon {{item.gemClass}}"></view>
+              <text class="discard-name">{{item.label}}</text>
+            </view>
+            <view class="discard-held-box">
+              <text class="discard-held-num">{{item.heldText}}</text>
+              <text class="discard-held-unit">枚</text>
+            </view>
+            <!-- 右：只保留一个「+」热区。撤回想通过点已退数字实现会引入两套语义
+                 相反的热区，正是我们要消灭的东西 —— 退错一枚直接重新拿回来即可
+                 （筹码已回银行，拿取规则允许），不给「撤销」假入口。 -->
+            <view class="discard-ops">
+              <text class="discard-picked {{item.picked > 0 ? '' : 'is-void'}}">
+                {{item.picked > 0 ? '已退 ' + item.pickedText : '—'}}
+              </text>
+              <view wx:if="{{item.canAdd}}" class="discard-op is-plus"
+                    catchtap="onDiscardOne" data-key="{{item.key}}">
+                <text>+</text>
+              </view>
+              <view wx:else class="discard-op is-plus is-void"></view>
+            </view>
+          </view>
+        </view>
+
+        <view class="discard-foot">
+          <text class="discard-hint">点「+」退还 1 枚，退够自动结束回合</text>
+          <view class="discard-foot-btns">
+            <view wx:if="{{discard.canAutoFill}}" class="btn discard-auto" bindtap="onDiscardAll">一键退够</view>
+            <view class="btn btn-primary discard-done {{discard.canClose ? '' : 'btn-off'}}"
+                  bindtap="onCloseDiscard">完成</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- ========== 多贵族挑选：同时满足多张时，由该席位择一 ========== -->
     <view wx:if="{{nobleChoice && nobleChoice.mine}}" class="overlay" catchtap="noop">
       <view class="dialog noble-dialog" catchtap="noop">
@@ -343,18 +399,20 @@
           <text class="vault-label">持有筹码</text>
           <view class="vault-row vault-row-token">
             <view wx:for="{{me.res.tokens}}" wx:key="key"
-                  class="vault-coin gem-icon {{item.gemClass}} {{item.zero ? 'is-zero' : ''}} {{item.wide ? 'is-wide' : ''}} {{item.light ? 'is-light' : ''}} {{item.isGold ? 'is-gold' : ''}} {{needDiscard ? 'can-discard' : ''}} {{(needDiscard && item.pickedCount > 0) ? 'is-picked' : ''}}"
-                  bindtap="onTapMyToken" data-key="{{item.key}}" hover-class="vault-hover">
+                  class="vault-coin gem-icon {{item.gemClass}} {{item.zero ? 'is-zero' : ''}} {{item.wide ? 'is-wide' : ''}} {{item.light ? 'is-light' : ''}} {{item.isGold ? 'is-gold' : ''}}"
+                  hover-class="vault-hover">
               <text class="vault-coin-num">{{item.numText}}</text>
               <text wx:if="{{item.gainShow}}" class="vault-col-delta is-plus">{{item.gainText}}</text>
               <text wx:if="{{item.payShow}}" class="vault-col-delta is-minus">{{item.payText}}</text>
-              <!-- 官方规则允许同色退多枚：角标显示已选枚数，「−」按钮逐枚撤回。
-                   两者与「点筹码加一枚」分开，避免再点同色被误当成撤回。 -->
-              <text wx:if="{{needDiscard && item.pickedCount > 0}}" class="vault-picked-badge">−{{item.pickedCount}}</text>
-              <view wx:if="{{needDiscard && item.pickedCount > 0}}" class="vault-picked-minus"
-                    catchtap="onRemoveDiscardPlan" data-key="{{item.key}}"><text>−</text></view>
             </view>
           </view>
+        </view>
+        <!-- 退还入口：退还阶段筹码本体不再可点。
+             旧版在这里叠了「点筹码 +1」和筹码右下角 19px 的「−1」两个热区，
+             同色连退必然误触 —— 现在整块操作搬进独立弹层，这里只留一个入口。 -->
+        <view wx:if="{{needDiscard}}" class="vault-discard-entry" bindtap="openDiscard" hover-class="vault-discard-hover">
+          <text class="vault-discard-text">退还 {{discardCount}} 枚</text>
+          <text class="vault-discard-arrow">›</text>
         </view>
       </view>
 

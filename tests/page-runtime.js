@@ -513,7 +513,8 @@ assert(page.state.players[0].reserved.length === 1, '预留卡 +1');
 drain(80);
 console.log('OK  盲抽预留牌库顶');
 
-// 退还筹码路径：官方规则允许同色退多枚，攒批后一次性确认
+// 退还筹码弹层：逐枚退还，点一次 + 立即退掉一枚
+// （旧版是「主界面点筹码入篮 + 角标『−』撤回」两套重叠热区，已废弃）
 const s = page.state;
 s.current = 0;
 s.pendingDiscard = 0;
@@ -522,36 +523,72 @@ s.bank = { white: 1, blue: 1, green: 2, red: 2, black: 2, gold: 4 };
 s.pendingDiscard = 3;
 page.refresh('');
 assert(page.data.needDiscard === true, '退还模式开启');
+// 弹层必须在超上限时自动打开（旧版要点筹码才进流程）
+assert(page.data.discard.open === true, '超过 10 枚应自动弹出退还层');
+assert(page.data.discard.pending === 3, '弹层显示待退 3 枚');
+assert(page.data.discard.rows.length === 6, '弹层列全部 6 色（含黄金）');
 assert(page.data.pick.mode === 'discard', '退还时主按钮切到归还上下文');
-assert(page.data.canConfirm === false, '未选够不可确认');
-tap('onTapMyToken', { key: 'white' });
-assert(s.pendingDiscard === 3, '点筹码只入退还篮，不立即提交');
-assert(page.data.discardPlanCount === 1, '退还篮记 1 枚');
-assert(page.data.canConfirm === false, '还差 2 枚不可确认');
-// 规则修复点：再点同色必须「累加」而不是「撤回」
-tap('onTapMyToken', { key: 'white' });
-assert(page.data.discardPlanCount === 2, '再点同一色应累加 1 枚，不能当撤回');
-assert(page.data.me.res.tokens[0].pickedCount === 2, '筹码角标应显示已选 2 枚');
-assert(page.data.me.res.tokens[0].key === 'white', '角标挂在正确的颜色上');
-// 撤回改由筹码上的「−」按钮逐枚承担
-tap('onRemoveDiscardPlan', { key: 'white' });
-assert(page.data.discardPlanCount === 1, '「−」按钮撤回 1 枚');
-assert(page.data.me.res.tokens[0].pickedCount === 1, '撤回后角标同步');
-// 攒够 3 枚：白 2 + 蓝 1（含同色多枚）
-tap('onTapMyToken', { key: 'white' });
-tap('onTapMyToken', { key: 'blue' });
-assert(page.data.discardPlanCount === 3, '攒够 3 枚');
-assert(page.data.canConfirm === true, '攒够才可确认');
+
 const whiteBefore = s.players[0].tokens.white;
+// 点一次「+」= 立即退掉 1 枚（引擎支持部分退还，不需要攒批确认）
+tap('onDiscardOne', { key: 'white' });
+assert(s.pendingDiscard === 2, '退 1 枚后待退数减为 2');
+assert(s.players[0].tokens.white === whiteBefore - 1, '白色筹码立即扣减 1 枚');
+// 弹层里能撤回的只有「再拿回来」，所以不给撤销按钮；这里验证退过的颜色有回执
+assert(page.data.discard.rows[0].picked === 1, '白色行记录已退 1 枚');
+assert(page.data.discard.rows[0].held === whiteBefore - 1, '白色行持有数同步扣减');
+// 同色再退一枚：没有第二个热区，不存在误触「−」的可能
+tap('onDiscardOne', { key: 'white' });
+assert(s.pendingDiscard === 1, '同色连退第 2 枚成功');
+assert(s.players[0].tokens.white === whiteBefore - 2, '同色 2 枚逐枚退还成功');
+assert(page.data.discard.rows[0].picked === 2, '白色行累计已退 2 枚');
+// 退够 → 回合结束，弹层自动收起
 const blueBefore = s.players[0].tokens.blue;
-page.onConfirmTake();
-assert(s.pendingDiscard === 0, '确认后完成退还');
-assert(s.players[0].tokens.white === whiteBefore - 2, '同色 2 枚一次性退还成功');
+tap('onDiscardOne', { key: 'blue' });
+assert(s.pendingDiscard === 0, '退满 3 枚后待退归零');
 assert(s.players[0].tokens.blue === blueBefore - 1, '另一色 1 枚退还成功');
-assert(s.bank.white === 3, '退回银行的白色筹码数量正确');
+assert(page.data.discard.open === false, '退够后弹层自动收起');
 assert(page.data.pick.mode !== 'discard', '退还完成后主按钮回到拿取');
 drain(80);
-console.log('OK  超额筹码攒批退还 · 同色可退多枚 · 「−」逐枚撤回 · 一次确认');
+console.log('OK  退还弹层 · 自动弹出 / 点一次退一枚 / 同色连退无重叠热区 / 退够自动收起');
+
+// 退还弹层边界：够不够、能不能关、一键退够、持有为 0 不可退
+{
+  const s3 = page.state;
+  s3.current = 0;
+  s3.players[0].tokens = { white: 4, blue: 0, green: 3, red: 0, black: 0, gold: 0 };
+  s3.pendingDiscard = 3;
+  page.refresh('');
+  assert(page.data.discard.open === true, '再次超上限时弹层重新弹出');
+  assert(page.data.discard.canAutoFill === true, '待退 3 枚、持有 7 枚 → 可以一键退够');
+
+  // 持有为 0 的颜色不可退：界面必须自己拦住，不能依赖引擎报错。
+  // （引擎会返回 fail，但那时 ui.discardDone 已经被污染，回执会显示退过）
+  const zeroRow = page.data.discard.rows.filter(function (r) { return r.key === 'blue'; })[0];
+  assert(zeroRow.canAdd === false, '持有为 0 的颜色不可点「+」');
+  assert(zeroRow.empty === true, '持有为 0 的行标记 empty 供压暗');
+  page.onDiscardOne({ currentTarget: { dataset: { key: 'blue' } } });
+  assert(s3.pendingDiscard === 3, '退没有的筹码不应改变待退数');
+  // 关键：界面层不能留下「已退过」的回执 —— 引擎拒绝时界面也不该记账。
+  const blueRow = page.data.discard.rows.filter(function (r) { return r.key === 'blue'; })[0];
+  assert(blueRow.picked === 0, '被拒绝的退还不应留下已退回执');
+
+  // 没退够不允许关闭弹层（否则可以绕过规则直接继续）。
+  // 注意：不能只断言「关完之后 open 仍为 true」—— 自动弹层会在 refresh 里
+  // 立刻把它补回来，两种实现结果一样，区分不出来。要看的是「关」这个动作
+  // 本身有没有执行：checkpoint 用 discardDone 是否被重置来判断。
+  page.ui.discardDone = { white: 1 };        // 造一个可观测的标记
+  page.onCloseDiscard();
+  assert(page.ui.discardDone.white === 1,
+    '未退够时关闭应被拒绝（早退，不应清空 discardDone）');
+
+  // 一键退够：从持有多的颜色开始凑满
+  page.onDiscardAll();
+  assert(s3.pendingDiscard === 0, '一键退够后待退归零');
+  assert(page.data.discard.open === false, '退够后自动收起');
+  drain(80);
+  console.log('OK  退还弹层边界 · 零持有不可退 / 未退够不可关 / 一键退够');
+}
 
 // 重开后完整跑一局：玩家始终执行「买得起就买，否则拿 3 枚」
 page.onRestart();
