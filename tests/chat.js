@@ -48,26 +48,33 @@ eq(aimed.aim, 'throw', '西红柿按 tone 判定为投掷类');
 eq(tmsg.targetSeat, -1, '快捷语不需要目标');
 console.log('OK  消息结构 · 文字/表情均无自由文本 · 定向 targetSeat / tone / aim');
 
-/* ---------- 3. 队列裁剪：窗口 + 上限 ---------- */
+/* ---------- 3. 队列裁剪：只按条数上限 ---------- */
+// 聊天已改为纯本地，不再有「60s 拉取窗口」的概念 —— 那个窗口原本是给云端
+// 拉取用的，本地队列跟着用会误伤（一局超过 60s 后早先消息被静默丢掉）。
 const many = [];
 for (let i = 0; i < 40; i++) many.push(C.makeMessage('r', 0, '', 'x', 'text', C.findPreset('text', 't1'), NOW - 1000 + i));
 const trimmed = C.trim(many, NOW);
 eq(trimmed.length, C.MAX_LOCAL, '超出上限应截断到 MAX_LOCAL');
-const stale = C.trim([
-  C.makeMessage('r', 0, '', 'x', 'text', C.findPreset('text', 't1'), NOW - C.WINDOW_MS - 1),
+// 旧消息不再因为「时间太老」被丢：只要条数没超上限就得留着
+const oldButFew = C.trim([
+  C.makeMessage('r', 0, '', 'x', 'text', C.findPreset('text', 't1'), NOW - 3600000),
   C.makeMessage('r', 0, '', 'x', 'text', C.findPreset('text', 't1'), NOW)
 ], NOW);
-eq(stale.length, 1, '窗口外消息应被丢弃');
-console.log('OK  队列裁剪 · 60s 窗口 / 24 条上限');
+eq(oldButFew.length, 2, '不再按时间窗口丢消息（本地队列无此概念）');
+// 脏数据（null / undefined）仍要滤掉
+eq(C.trim([null, undefined, many[0]], NOW).length, 1, '空值应被滤掉');
+console.log('OK  队列裁剪 · 只按 24 条上限（不再有 60s 窗口）');
 
-/* ---------- 4. 合并去重 ---------- */
-const a = C.makeMessage('r', 0, '', 'x', 'text', C.findPreset('text', 't1'), NOW);
-const b = C.makeMessage('r', 1, '', 'y', 'text', C.findPreset('text', 't2'), NOW + 10);
-const m1 = C.merge([a], [a, b], NOW);
-eq(m1.list.length, 2, '同 id 不得重复入队');
-eq(m1.added, 1, '新增条数应为 1');
-eq(C.merge([a, b], [b], NOW).added, 0, '全已存在时新增 0');
-console.log('OK  远端合并 · 按 id 幂等去重');
+/* ---------- 4. 云端通道已移除 ---------- */
+// 反向守卫：这些能力是被有意删掉的，不允许悄悄回归。
+// 背景见 utils/chat.js 文件头 —— 每条消息 upsert 一次而气泡只活 2.8s、
+// 且无清理机制，存储与隐私代价远大于收益。
+eq(typeof C.send, 'undefined', '不应再有云端发送能力');
+eq(typeof C.list, 'undefined', '不应再有云端拉取能力');
+eq(typeof C.merge, 'undefined', '远端合并逻辑一并移除');
+eq(C.CHAT_TABLE, undefined, '不应再引用 splendor_chat 表');
+eq(C.WINDOW_MS, undefined, '拉取窗口常量一并移除');
+console.log('OK  云端通道已移除 · send / list / merge / CHAT_TABLE / WINDOW_MS 均不存在');
 
 /* ---------- 5. 气泡视图模型 ---------- */
 const msgs = [
@@ -124,73 +131,13 @@ eq(C.chatVM(msgs, 0, NOW, false, 'text')
   '3 号位', '不传锚点的老调用保留数组下标口径');
 console.log('OK  气泡号位 · 跟随本局 1 号位锚点 / 定向目标 / 老调用回退');
 
-/* ---------- 6. 云端读写：字段契约 + 异常静默降级 ---------- */
-function mockCloud(rows, fail) {
-  const calls = [];
-  const q = {
-    from(t) { calls.push(['from', t]); return q; },
-    upsert(row) {
-      calls.push(['upsert', row]);
-      return Promise.resolve(fail ? { error: { message: 'table missing' } } : { data: [row], error: null });
-    },
-    select() { calls.push(['select']); return q; },
-    eq(k, v) { calls.push(['eq', k, v]); return q; },
-    gte(k, v) { calls.push(['gte', k, v]); return q; },
-    limit(n) { calls.push(['limit', n]); return q; },
-    then(resolve, reject) {
-      return Promise.resolve(fail ? { error: { message: 'boom' } } : { data: rows || [], error: null })
-        .then(resolve, reject);
-    }
-  };
-  return { cloud: { database: { from: function (t) { return q.from(t); } } }, calls: calls };
-}
+/* ---------- 6. 云端通道已移除（原「字段契约 / 静默降级」测试作废）---------- */
+// 这一段原本验证 send 的字段落库（room_code / kind / created_at / target_seat）
+// 与 list 的时间窗口拉取、以及无云/报错时的静默降级。通道删除后这些契约
+// 一并消失，对应的 mock 与断言已整体移除，改为第 4 段的反向守卫
+// （断言 send / list / merge / CHAT_TABLE / WINDOW_MS 均不存在）。
+//
+// 保留这条说明是为了让后来者知道「这里曾经有测试」，而不是以为漏写了 ——
+// 如果将来恢复联机聊天，必须同时补回字段契约测试与到期清理机制。
 
-async function runCloud() {
-  const ok = mockCloud([], false);
-  const sent = await C.send(ok.cloud, tmsg);
-  eq(sent.ok, true, '有云时应写入成功');
-  const up = ok.calls.filter(function (c) { return c[0] === 'upsert'; })[0];
-  assert(up, '应调用 upsert 写一行');
-  eq(up[1].room_code, 'ABC234', '写 room_code');
-  eq(up[1].kind, 'text', '写 kind');
-  eq(up[1].created_at, tmsg.iso, '写 ISO 时间');
-  eq(up[1].target_seat, -1, '文字消息写 -1 目标');
-  eq(ok.calls[0][1], C.CHAT_TABLE, '应写入独立聊天表，不碰 splendor_games');
-
-  const ok2 = mockCloud([], false);
-  await C.send(ok2.cloud, aimed);
-  const up2 = ok2.calls.filter(function (c) { return c[0] === 'upsert'; })[0];
-  eq(up2[1].target_seat, 2, '定向表情把目标席位写进云端');
-  eq(up2[1].tone, 'tomato', 'tone 也要落库，对端才能还原投掷动画');
-
-  const rows = [{
-    id: 'remote-1', room_code: 'ABC234', seat: 2, from_uid: 'u2', from_name: '在线乙',
-    kind: 'emoji', text: '', icon: '🍅', label: '扔西红柿',
-    tone: 'tomato', target_seat: 1, created_at: new Date(NOW).toISOString()
-  }];
-  const pulled = mockCloud(rows, false);
-  const list = await C.list(pulled.cloud, 'ABC234', NOW);
-  eq(list.length, 1, '应拉回 1 条');
-  eq(list[0].seat, 2, 'seat 映射');
-  eq(list[0].icon, '🍅', 'icon 映射');
-  eq(list[0].targetSeat, 1, '读回目标席位');
-  eq(list[0].aim, 'throw', '按 tone 还原动画类型，不信任客户端自报的 aim');
-  eq(list[0].at, NOW, 'created_at 解析为毫秒时间戳');
-  assert(pulled.calls.some(function (c) { return c[0] === 'gte' && c[1] === 'created_at'; }), '应带时间窗口条件');
-  assert(pulled.calls.some(function (c) { return c[0] === 'eq' && c[2] === 'ABC234'; }), '应按房间号过滤');
-
-  // 无云 / 表不存在 / 抛异常：全部静默返回，绝不把牌桌打断
-  eq((await C.send(null, tmsg)).ok, false, '无云时 send 应降级');
-  eq((await C.list(null, 'r', NOW)).length, 0, '无云时 list 应返回空');
-  const bad = mockCloud([], true);
-  eq((await C.send(bad.cloud, tmsg)).ok, false, '云端报错时 send 应降级');
-  eq((await C.list(bad.cloud, 'r', NOW)).length, 0, '云端报错时 list 应返回空');
-  console.log('OK  云端契约 · 独立表 / 时间窗口 / 无云与报错均静默降级');
-}
-
-runCloud().then(function () {
-  console.log('ALL PASS');
-}).catch(function (e) {
-  console.error(e.message || e);
-  process.exitCode = 1;
-});
+console.log('ALL PASS');

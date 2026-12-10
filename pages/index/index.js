@@ -2753,10 +2753,9 @@ Page(withTapSound({
       this.scheduleAi();
     }
     this.startCloudPolling();
-    // 聊天轮询在 onHide 被停掉，回到牌桌要恢复；气泡 TTL 定时器同理
-    if (this.ui && this.ui.screen === 'game') {
-      this.startChatPolling();
-      if (this.ui.chatMessages && this.ui.chatMessages.length) this.scheduleChatSweep();
+    // 回到牌桌时恢复气泡 TTL 清扫（聊天已改为纯本地，不再有云端轮询要恢复）
+    if (this.ui && this.ui.screen === 'game' && this.ui.chatMessages && this.ui.chatMessages.length) {
+      this.scheduleChatSweep();
     }
     // 心跳与在线人数：切回前台立刻补一次心跳，否则回到大厅的前 45s 内自己不算在线
     U.startHeartbeat(this.profile || R.getProfile());
@@ -3094,9 +3093,9 @@ Page(withTapSound({
     // 牌桌层不弹，避免打断正在进行的对局。
     if (this.ui.screen === 'home' || this.ui.screen === 'room') this.startInvitePolling();
     else this.stopInvitePolling();
-    // 聊天只在牌桌有意义；无云时 startChatPolling 直接返回，纯本地气泡照常工作
-    if (this.ui.screen === 'game') this.startChatPolling();
-    else this.stopChatPolling();
+    // 聊天已改为纯本地（不再写云端、也不再轮询拉取），
+    // 离开牌桌时仍要收掉动画残留与 TTL 定时器。
+    if (this.ui.screen !== 'game') this.stopChatPolling();
     // 背景音乐：大厅与牌桌都播，房间准备层静音（那一层玩家在等别人，
     // 安静一点更专注，也避免「还没开局就有 BGM」的突兀）。
     // 挂在 refresh 里统一处理，避免在 9 处 ui.screen 赋值点上逐一手写。
@@ -3545,21 +3544,27 @@ Page(withTapSound({
   },
 
   /** 本地入队 + 可选云端投递；云端失败静默降级，本机气泡照常显示 */
-  pushChatMessage(msg, deliver) {
+  /**
+   * 把一条消息放进本机队列并触发气泡清扫。
+   *
+   * 云端投递已移除（用户决定）：局内快捷语与表情只在各端本地显示，不再写
+   * splendor_chat 表，也不再跨设备同步。原实现每条消息 upsert 一行，而气泡
+   * 寿命只有 2.8s、拉取窗口 60s，且全项目没有清理机制，行会永久留存。
+   *
+   * @param {object} msg     消息对象（由 C.makeMessage 生成）
+   * @param {boolean} byMe   是否是「我」主动发的。只有我主动发才触发机器人回应，
+   *                         机器人或远端回放的消息传 false，避免自说自话式的连锁回复。
+   *                         旧参数名 deliver 已不准确 —— 现在不投递任何云端数据了。
+   */
+  pushChatMessage(msg, byMe) {
     this.ui.chatMessages = C.trim(this.ui.chatMessages || [], Date.now());
     this.ui.chatMessages.push(msg);
     this.scheduleChatSweep();
-    // 只有云端房间局才投递。hasCloud() 只说明「云服务可用」，真机上打人机局它也是
-    // true；若按它判断，会把单机消息写进 room_code='local' 这个全站共享键里，
-    // 谁也读不到、还一直堆垃圾数据。_cloudCode 才是「本局确实在联机」的判据。
-    if (deliver && R.hasCloud() && this._cloudCode) {
-      C.send(R.getCloud(), msg).then(function () {}).catch(function () {});
-    }
     // 人机局：机器人回一个表情，快捷聊天不至于自说自话。
     // 只看 mode === 'room' 判定联机局，不能用 !R.hasCloud()：真机上云已开通，
     // 打人机局时它也返回 true，会让机器人再也不回应。联机局每个席位都是真人，
     // 绝不能替别人说话。
-    if (deliver && this.mode !== 'room' && this.state) this.scheduleBotReply();
+    if (byMe && this.mode !== 'room' && this.state) this.scheduleBotReply();
   },
 
   showChatFly(msg) {
@@ -3619,52 +3624,26 @@ Page(withTapSound({
   },
 
   /**
-   * 聊天独立轮询 + 独立单飞锁：pollCloud 的 _polling 锁是给对局快照的，
-   * 聊天不能与它互锁，否则一次慢请求会把整局状态同步一起拖住。
+   * 收尾所有聊天相关的定时器与动画残留。
+   *
+   * 历史背景（已按用户决定移除云端通道）：这里原本还负责停止一个 1.5s 的
+   * 云端轮询，从 splendor_chat 表拉别人发的快捷语/表情。那条通道有三个问题：
+   *   1) 每条消息都 upsert 一次，而气泡寿命只有 2.8s、拉取窗口 60s，
+   *      为了瞬时数据做持久化不划算；
+   *   2) 全项目没有任何清理机制，WINDOW_MS 只过滤查询结果，行会永久留存，
+   *      长期运行表会持续膨胀；
+   *   3) from_uid + from_name + target_seat 组合可还原「谁在何时对谁发了什么」，
+   *      属于社交行为数据，没有删除机制就是隐患。
+   * 现在聊天只在各端本地显示：快捷语/表情照常出气泡与飞行动画，机器人照常回应，
+   * 只是同一局的其他真人看不到你发的（联机聊天不再跨设备）。
+   * 保留本函数的清理职责 —— 这些定时器与动画残留跟云端无关，仍必须收干净。
    */
-  startChatPolling() {
-    if (!R.hasCloud() || !this._cloudCode) return;
-    if (typeof setInterval !== 'function') return;
-    if (this._chatTimer) return;
-    const that = this;
-    this._chatTimer = setInterval(function () { that.pollChat(); }, 1500);
-  },
-
   stopChatPolling() {
-    if (this._chatTimer) {
-      if (typeof clearInterval === 'function') clearInterval(this._chatTimer);
-      this._chatTimer = null;
-    }
     if (this._chatSweepTimer) { clearTimeout(this._chatSweepTimer); this._chatSweepTimer = null; }
     if (this._chatFlyTimer) { clearTimeout(this._chatFlyTimer); this._chatFlyTimer = null; }
     if (this._chatBotTimer) { clearTimeout(this._chatBotTimer); this._chatBotTimer = null; }
     // 离开牌桌时收掉未投出的表情与飞行节点，回大厅后再进新局不残留旧动画
     if (this.ui) { this.ui.chatProjectiles = []; this.ui.chatPendingEmoji = null; }
-    this._chatPolling = false;
-  },
-
-  pollChat() {
-    if (this._chatPolling || this._hidden || this._unloaded) return;
-    if (!R.hasCloud() || !this._cloudCode || this.ui.screen !== 'game') return;
-    this._chatPolling = true;
-    const that = this;
-    C.list(R.getCloud(), this._cloudCode, Date.now()).then(function (rows) {
-      that._chatPolling = false;
-      if (!that.ui || that.ui.screen !== 'game') return;
-      const merged = C.merge(that.ui.chatMessages || [], rows, Date.now());
-      that.ui.chatMessages = merged.list;
-      if (!merged.added) return;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].kind === 'emoji' && rows[i].seat !== (that.mySeat || 0)) {
-          // 远端消息带 target_seat / tone，按目标席位重放同一段命中动画，
-          // 两端看到的是同一个「谁砸了谁」，而不是各自全屏乱飞。
-          that.showChatProjectile(rows[i]);
-          break;
-        }
-      }
-      that.scheduleChatSweep();
-      that.refresh('');
-    }).catch(function () { that._chatPolling = false; });
   },
 
   /* ---------- 头像：按 uid 补齐，跨设备可见 ---------- */

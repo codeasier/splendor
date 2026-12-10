@@ -3,6 +3,21 @@
 /**
  * 局内快捷聊天：斗地主式预设短语 + 互动表情。
  *
+ * 纯本地，不落库（重要）
+ * ------------------------------------------------------------------
+ * 聊天只在各端本地渲染：发出去的快捷语/表情只有自己看得到气泡与动画，
+ * 机器人照常在本地回应。不再写云端、不再轮询拉取、不做跨设备同步。
+ *
+ * 曾经有过一条云端通道（splendor_chat 表 + 1.5s 轮询），已按用户决定移除：
+ *   1) 收益与成本不匹配 —— 气泡寿命只有 2.8s、拉取窗口 60s，却为每条消息
+ *      做一次 upsert；
+ *   2) 全项目没有任何清理机制 —— WINDOW_MS 只过滤查询结果，行会永久留存，
+ *      长期运行表持续膨胀；
+ *   3) 隐私 —— from_uid + from_name + target_seat 组合可还原「谁在何时对
+ *      谁发了什么」，属于社交行为数据，没有删除机制就是隐患。
+ * 若将来要恢复联机聊天，正确做法是走实时通道（WebSocket / 实时数据库推送），
+ * 且必须配套到期清理，而不是继续往业务表里堆。
+ *
  * 为什么不开放自由输入
  * ------------------------------------------------------------------
  * 审核合规要求「用户可发布违规信息」必须接入内容安全检测（msgSecCheck），
@@ -10,17 +25,9 @@
  * 的内容都从下面两张白名单出，客户端伪造 id 也只会拿到预设文案，从根上
  * 规避 UGC 风险。（平台规则以微信官方最新审核规范为准）
  *
- * 为什么单独建表、不走 splendor_games.state
- * ------------------------------------------------------------------
- * 对局快照走 version CAS，玩家动作和聊天消息会互相抢写，冲突后一方要重拉
- * 整局状态；聊天是易失数据，允许偶发丢失，绝不该拖累对局一致性。所以独立
- * 表 + 独立轮询 + 独立单飞锁，云端不可用时整体降级为纯本地气泡。
- *
- * 所有外部 IO 都吞掉异常：聊天是锦上添花，不能因为它让牌桌进不去。
  * 表情用系统 emoji 字体渲染，不引图片、不动 art.wxss 与包体积。
  */
 
-const CHAT_TABLE = 'splendor_chat';
 // 依赖必须在模块顶部 require：写在 module.exports 之后虽然在本文件里能跑通
 // （函数调用时才解析 Nick），但 H5 预览的 __def 是立即执行，模块末尾的
 // require 一旦被后续改动挪位就会变成 module not found。
@@ -28,7 +35,6 @@ const Nick = require('./nickname.js');
 const BUBBLE_TTL_MS = 2800;   // 气泡停留时长
 const FLY_TTL_MS = 1600;      // 大表情飞入动画时长（旧版全屏效果，保留兼容）
 const PROJECTILE_TTL_MS = 1500; // 定向表情飞行 + 命中动画时长
-const WINDOW_MS = 60000;      // 云端只拉最近 60 秒，避免历史消息反复弹出
 const MAX_LOCAL = 24;         // 本机消息队列上限
 
 /* 切换防误触：面板换一批内容后，短时间内不接收点选。
@@ -121,72 +127,16 @@ function makeMessage(roomCode, seat, uid, name, kind, preset, at, targetSeat) {
   };
 }
 
-/** 本机队列裁剪：丢掉窗口外的，再截到上限，防止一局下来无限增长 */
-function trim(messages, now) {
-  const t = typeof now === 'number' ? now : Date.now();
-  const out = (messages || []).filter(function (m) { return m && t - m.at <= WINDOW_MS; });
+/**
+ * 本机队列裁剪：按条数截断，防止一局下来无限增长。
+ *
+ * 注意：这里不再按时间窗口过滤。原来的 60s 窗口是为云端拉取设计的，
+ * 本地队列跟着用会误伤 —— 一局打超过 60 秒后，早先的消息会被静默丢掉，
+ * 虽然气泡早就过期了，但本地队列留着它们没有任何成本。
+ */
+function trim(messages) {
+  const out = (messages || []).filter(function (m) { return !!m; });
   return out.length > MAX_LOCAL ? out.slice(-MAX_LOCAL) : out;
-}
-
-/** 合并远端消息：按 id 去重，返回新数组 + 新增条数 */
-function merge(messages, incoming, now) {
-  const known = {};
-  const out = (messages || []).slice();
-  for (let i = 0; i < out.length; i++) known[out[i].id] = true;
-  let added = 0;
-  for (let j = 0; j < (incoming || []).length; j++) {
-    const m = incoming[j];
-    if (!m || !m.id || known[m.id]) continue;
-    known[m.id] = true;
-    out.push(m);
-    added += 1;
-  }
-  return { list: trim(out, now), added: added };
-}
-
-/** 云端写一行；无云 / 表不存在 / 网络失败都静默降级，不打断牌桌 */
-async function send(cloud, msg) {
-  try {
-    const database = cloud && cloud.database;
-    if (!database || !msg || !msg.roomCode) return { ok: false, error: 'no-cloud' };
-    const res = await database.from(CHAT_TABLE).upsert({
-      id: msg.id, room_code: msg.roomCode, seat: msg.seat,
-      from_uid: msg.uid, from_name: msg.name,
-      kind: msg.kind, text: msg.text, icon: msg.icon, label: msg.label,
-      tone: msg.tone || '', target_seat: (typeof msg.targetSeat === 'number' ? msg.targetSeat : -1),
-      created_at: msg.iso
-    });
-    if (res && res.error) return { ok: false, error: String(res.error.message || res.error) };
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: String((e && e.message) || e) };
-  }
-}
-
-/** 云端拉窗口内消息；任何异常都返回空数组 */
-async function list(cloud, roomCode, now) {
-  try {
-    const database = cloud && cloud.database;
-    if (!database || !roomCode) return [];
-    const t = typeof now === 'number' ? now : Date.now();
-    const since = new Date(Math.max(0, t - WINDOW_MS)).toISOString();
-    const res = await database.from(CHAT_TABLE).select('*')
-      .eq('room_code', roomCode).gte('created_at', since).limit(MAX_LOCAL);
-    if (!res || res.error || !Array.isArray(res.data)) return [];
-    return res.data.map(function (row) {
-      return {
-        id: row.id, roomCode: row.room_code, seat: Number(row.seat) || 0,
-        uid: row.from_uid || '', name: Nick.maskName(row.from_name || ''), kind: row.kind,
-        text: row.text || '', icon: row.icon || '', label: row.label || '',
-        tone: row.tone || '',
-        aim: row.kind === 'emoji' ? aimFor(row.tone || '') : '',
-        targetSeat: (typeof row.target_seat === 'number' ? row.target_seat : -1),
-        at: Date.parse(row.created_at) || t
-      };
-    });
-  } catch (e) {
-    return [];
-  }
 }
 
 /**
@@ -258,11 +208,9 @@ function chatVM(messages, mySeat, now, panelOpen, tab, opts) {
 }
 
 module.exports = {
-  CHAT_TABLE: CHAT_TABLE,
   BUBBLE_TTL_MS: BUBBLE_TTL_MS,
   FLY_TTL_MS: FLY_TTL_MS,
   PROJECTILE_TTL_MS: PROJECTILE_TTL_MS,
-  WINDOW_MS: WINDOW_MS,
   MAX_LOCAL: MAX_LOCAL,
   TAB_DWELL_MS: TAB_DWELL_MS,
   TARGET_DWELL_MS: TARGET_DWELL_MS,
@@ -274,8 +222,5 @@ module.exports = {
   aimFor: aimFor,
   makeMessage: makeMessage,
   trim: trim,
-  merge: merge,
-  send: send,
-  list: list,
   chatVM: chatVM
 };
