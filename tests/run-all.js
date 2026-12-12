@@ -55,6 +55,7 @@ const steps = [
   ['音效引擎（合成 / 静音 / 释放）', 'tests/sound.js'],
   ['荣誉头像框（uid 匹配 / 降级）', 'tests/honor.js'],
   ['页面运行时模拟', 'tests/page-runtime.js'],
+  ['联机并发与回合边界', 'tests/room-runtime.js'],
   ['H5 预览页渲染与交互', 'tests/preview.js']
 ];
 

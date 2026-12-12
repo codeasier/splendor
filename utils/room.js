@@ -373,6 +373,7 @@ const seats = [];
     seats.push({
       index: i,
       uid: i === 0 ? profile.uid : '',
+      lastSeen: i === 0 ? Date.now() : 0,
       // 席位名要过滤敏感字：这里是房间与牌桌唯一的显示源，
       // 机器人名（'机器人 N'）是程序生成的，不含用户输入，无需过滤。
       name: i === 0 ? Nick.maskName(profile.nickname) : (isAI ? '机器人 ' + i : '等待加入'),
@@ -692,16 +693,25 @@ async function cloudUpdateRoom(code, patch, expectedVersion) {
  * 更新单个席位（准备 / 机器人开关）。内部先拉最新版本再 CAS，
  * 冲突时重试一次——准备状态是高频小写入，不能因为别人刚好也在点就失败。
  */
-async function cloudSetSeat(code, index, patch, attempt) {
+async function cloudSetSeat(code, index, patch, expectedUid, attempt) {
   if (!hasCloud()) return offline();
   const tryNo = attempt || 0;
   const pulled = await cloudPullRoom(code);
   if (!pulled.ok) return pulled;
   const seats = (pulled.room.seats || []).slice();
   if (!seats[index]) return { ok: false, error: '席位不存在' };
+  const target = seats[index];
+  const botChange = patch.isAI !== undefined;
+  const uid = expectedUid === undefined ? (authenticatedUid || target.uid) : expectedUid;
+  if (pulled.room.status === 'ended' || (botChange
+    ? pulled.room.status !== 'lobby' || index <= 0 || pulled.room.hostUid !== uid ||
+      !!target.uid || (target.joined && !target.isAI) || !!target.isAI === !!patch.isAI
+    : !uid || target.uid !== uid || target.isAI || !target.joined)) {
+    return { ok: false, conflict: true, error: '席位状态已变化，请刷新后重试' };
+  }
   seats[index] = Object.assign({}, seats[index], patch || {}, { index: index });
   const saved = await cloudUpdateSeats(code, seats, pulled.version);
-  if (saved.conflict && tryNo < 2) return cloudSetSeat(code, index, patch, tryNo + 1);
+  if (saved.conflict && tryNo < 2) return cloudSetSeat(code, index, patch, uid, tryNo + 1);
   if (!saved.ok) return saved;
   return { ok: true, version: saved.version, seats: seats };
 }
@@ -780,20 +790,24 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
     if (!upd.data || !upd.data.length) {
       return { ok: false, conflict: true, error: '房间状态刚被更新，请重试' };
     }
-    const g = await cloudClient.database.from(GAME_TABLE).upsert({
-      code: code, state: snapshot, version: 1, updated_at: nowIso()
-    });
+    let g;
+    try {
+      g = await cloudClient.database.from(GAME_TABLE).upsert({
+        code: code, state: snapshot, version: 1, updated_at: nowIso()
+      });
+    } catch (error) { g = { error: error }; }
     if (g.error) {
       // 回滚房间状态：否则这里一旦失败（网络抖动 / 表权限），房间就永久
       // 卡在「playing 但没有牌局」，任何人都无法再开局，也退不回大厅。
       const back = await cloudClient.database.from(ROOM_TABLE)
         .update({ status: 'lobby', version: next + 1, updated_at: nowIso() })
         .eq('code', code).eq('version', next).select('version');
+      const rolledBack = !!(back && !back.error && back.data && back.data.length);
       return {
         ok: false,
-        rolledBack: !!(back && !back.error),
-        version: back && !back.error ? next + 1 : next,
-        error: '牌局快照写入失败，已退回大厅：' + errMsg(g.error)
+        rolledBack: rolledBack,
+        version: rolledBack ? next + 1 : next,
+        error: '牌局快照写入失败' + (rolledBack ? '，已退回大厅' : '') + '：' + errMsg(g.error)
       };
     }
     return { ok: true, version: next, gameVersion: 1 };
@@ -812,7 +826,7 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
  * 其他设备收不到标记、永远停在已结束牌桌，房主还会被自己的轮询拉回去。
  */
 async function cloudResetRoom(code, seats, expectedVersion) {
-  const res = await cloudUpdateRoom(code, { status: 'lobby', seats: seats }, expectedVersion);
+  const res = await cloudUpdateRoom(code, { status: 'lobby', seats: seats, host_uid: seats[0].uid }, expectedVersion);
   if (!res.ok || !hasCloud()) return res;
   try {
     const mark = await cloudClient.database.from(GAME_TABLE).upsert({
@@ -907,6 +921,12 @@ async function cloudJoinRoom(code, profile) {
       const game = await cloudPullGame(normalized);
       if (!game.ok) return { ok: false, error: game.error };
       state = game.state;
+      if (state && state.players && !state.gameOver) {
+        const actor = state.players[slot];
+        if (!actor || actor.isAI || (actor.uid && actor.uid !== p.uid)) {
+          return { ok: false, error: '该席位已由机器人接管或已变更，请等待下一局' };
+        }
+      }
       gameVersion = game.version;
     }
 

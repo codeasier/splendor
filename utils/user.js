@@ -604,19 +604,19 @@ function stopHeartbeat() {
  * 不要在本地拿全量在线表逐个比对 —— 好友 200 人时那是 200 次判断，
  * 而这里只要一次查询、只取需要的列。
  */
-async function listOnlineUids(uids) {
+async function listOnlineUids(uids, windowMs) {
   const database = db();
   if (!database) return { ok: false, offline: true, map: {} };
   const list = (uids || []).map(String).filter(Boolean);
   if (!list.length) return { ok: true, map: {} };
   try {
-    const since = new Date(Date.now() - ONLINE_WINDOW_MS).toISOString();
+    const since = new Date(Date.now() - (windowMs || ONLINE_WINDOW_MS)).toISOString();
     const res = await database
       .from(PRESENCE_TABLE)
       .select('uid,last_seen')
       .in('uid', list)
       .gte('last_seen', since);
-    if (res && res.error) return { ok: false, error: errText(res.error), map: {} };
+    if (!res || res.error || !Array.isArray(res.data)) return { ok: false, error: errText(res && res.error), map: {} };
     const map = {};
     const rows = (res && res.data) || [];
     for (let i = 0; i < rows.length; i++) {

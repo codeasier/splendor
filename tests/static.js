@@ -9,7 +9,9 @@ function fail(msg) { console.error('FAIL: ' + msg); process.exitCode = 1; }
 function ok(msg) { console.log('OK  ' + msg); }
 
 // 1. 严格 JSON
-const jsonFiles = ['app.json', 'project.config.json', 'sitemap.json', 'pages/index/index.json', '.workbuddy/miniprogram-scaffold.json'];
+const jsonFiles = ['app.json', 'project.config.json', 'sitemap.json', 'pages/index/index.json'];
+const localScaffold = '.workbuddy/miniprogram-scaffold.json';
+if (fs.existsSync(path.join(ROOT, localScaffold))) jsonFiles.push(localScaffold);
 jsonFiles.forEach(function (f) {
   try { JSON.parse(read(f)); ok('JSON ' + f); }
   catch (e) { fail('JSON ' + f + ' -> ' + e.message); }

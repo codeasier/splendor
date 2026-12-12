@@ -2690,6 +2690,7 @@ const seats = [];
     seats.push({
       index: i,
       uid: i === 0 ? profile.uid : '',
+      lastSeen: i === 0 ? Date.now() : 0,
       // 席位名要过滤敏感字：这里是房间与牌桌唯一的显示源，
       // 机器人名（'机器人 N'）是程序生成的，不含用户输入，无需过滤。
       name: i === 0 ? Nick.maskName(profile.nickname) : (isAI ? '机器人 ' + i : '等待加入'),
@@ -3009,16 +3010,25 @@ async function cloudUpdateRoom(code, patch, expectedVersion) {
  * 更新单个席位（准备 / 机器人开关）。内部先拉最新版本再 CAS，
  * 冲突时重试一次——准备状态是高频小写入，不能因为别人刚好也在点就失败。
  */
-async function cloudSetSeat(code, index, patch, attempt) {
+async function cloudSetSeat(code, index, patch, expectedUid, attempt) {
   if (!hasCloud()) return offline();
   const tryNo = attempt || 0;
   const pulled = await cloudPullRoom(code);
   if (!pulled.ok) return pulled;
   const seats = (pulled.room.seats || []).slice();
   if (!seats[index]) return { ok: false, error: '席位不存在' };
+  const target = seats[index];
+  const botChange = patch.isAI !== undefined;
+  const uid = expectedUid === undefined ? (authenticatedUid || target.uid) : expectedUid;
+  if (pulled.room.status === 'ended' || (botChange
+    ? pulled.room.status !== 'lobby' || index <= 0 || pulled.room.hostUid !== uid ||
+      !!target.uid || (target.joined && !target.isAI) || !!target.isAI === !!patch.isAI
+    : !uid || target.uid !== uid || target.isAI || !target.joined)) {
+    return { ok: false, conflict: true, error: '席位状态已变化，请刷新后重试' };
+  }
   seats[index] = Object.assign({}, seats[index], patch || {}, { index: index });
   const saved = await cloudUpdateSeats(code, seats, pulled.version);
-  if (saved.conflict && tryNo < 2) return cloudSetSeat(code, index, patch, tryNo + 1);
+  if (saved.conflict && tryNo < 2) return cloudSetSeat(code, index, patch, uid, tryNo + 1);
   if (!saved.ok) return saved;
   return { ok: true, version: saved.version, seats: seats };
 }
@@ -3097,20 +3107,24 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
     if (!upd.data || !upd.data.length) {
       return { ok: false, conflict: true, error: '房间状态刚被更新，请重试' };
     }
-    const g = await cloudClient.database.from(GAME_TABLE).upsert({
-      code: code, state: snapshot, version: 1, updated_at: nowIso()
-    });
+    let g;
+    try {
+      g = await cloudClient.database.from(GAME_TABLE).upsert({
+        code: code, state: snapshot, version: 1, updated_at: nowIso()
+      });
+    } catch (error) { g = { error: error }; }
     if (g.error) {
       // 回滚房间状态：否则这里一旦失败（网络抖动 / 表权限），房间就永久
       // 卡在「playing 但没有牌局」，任何人都无法再开局，也退不回大厅。
       const back = await cloudClient.database.from(ROOM_TABLE)
         .update({ status: 'lobby', version: next + 1, updated_at: nowIso() })
         .eq('code', code).eq('version', next).select('version');
+      const rolledBack = !!(back && !back.error && back.data && back.data.length);
       return {
         ok: false,
-        rolledBack: !!(back && !back.error),
-        version: back && !back.error ? next + 1 : next,
-        error: '牌局快照写入失败，已退回大厅：' + errMsg(g.error)
+        rolledBack: rolledBack,
+        version: rolledBack ? next + 1 : next,
+        error: '牌局快照写入失败' + (rolledBack ? '，已退回大厅' : '') + '：' + errMsg(g.error)
       };
     }
     return { ok: true, version: next, gameVersion: 1 };
@@ -3129,7 +3143,7 @@ async function cloudStartGame(code, state, expectedRoomVersion, seats) {
  * 其他设备收不到标记、永远停在已结束牌桌，房主还会被自己的轮询拉回去。
  */
 async function cloudResetRoom(code, seats, expectedVersion) {
-  const res = await cloudUpdateRoom(code, { status: 'lobby', seats: seats }, expectedVersion);
+  const res = await cloudUpdateRoom(code, { status: 'lobby', seats: seats, host_uid: seats[0].uid }, expectedVersion);
   if (!res.ok || !hasCloud()) return res;
   try {
     const mark = await cloudClient.database.from(GAME_TABLE).upsert({
@@ -3224,6 +3238,12 @@ async function cloudJoinRoom(code, profile) {
       const game = await cloudPullGame(normalized);
       if (!game.ok) return { ok: false, error: game.error };
       state = game.state;
+      if (state && state.players && !state.gameOver) {
+        const actor = state.players[slot];
+        if (!actor || actor.isAI || (actor.uid && actor.uid !== p.uid)) {
+          return { ok: false, error: '该席位已由机器人接管或已变更，请等待下一局' };
+        }
+      }
       gameVersion = game.version;
     }
 
@@ -4095,19 +4115,19 @@ function stopHeartbeat() {
  * 不要在本地拿全量在线表逐个比对 —— 好友 200 人时那是 200 次判断，
  * 而这里只要一次查询、只取需要的列。
  */
-async function listOnlineUids(uids) {
+async function listOnlineUids(uids, windowMs) {
   const database = db();
   if (!database) return { ok: false, offline: true, map: {} };
   const list = (uids || []).map(String).filter(Boolean);
   if (!list.length) return { ok: true, map: {} };
   try {
-    const since = new Date(Date.now() - ONLINE_WINDOW_MS).toISOString();
+    const since = new Date(Date.now() - (windowMs || ONLINE_WINDOW_MS)).toISOString();
     const res = await database
       .from(PRESENCE_TABLE)
       .select('uid,last_seen')
       .in('uid', list)
       .gte('last_seen', since);
-    if (res && res.error) return { ok: false, error: errText(res.error), map: {} };
+    if (!res || res.error || !Array.isArray(res.data)) return { ok: false, error: errText(res && res.error), map: {} };
     const map = {};
     const rows = (res && res.data) || [];
     for (let i = 0; i < rows.length; i++) {
@@ -7478,7 +7498,7 @@ function profileVM(ui, profile) {
 
 function detailVM(state, ui, seat) {
   if (!ui.detail) return null;
-  const s = seat || 0;
+  const s = seat < 0 ? state.current : (seat || 0);
   const d = ui.detail;
   const card = d.kind === 'board'
     ? state.board[d.lv][d.index]
@@ -7520,13 +7540,15 @@ function detailVM(state, ui, seat) {
     for (let i = 0; i < ALL.length; i++) paid += pay[ALL[i]];
     buyLabel = '购买此卡（实付 ' + paid + ' 枚）';
   }
-  const canActNow = state.current === s && !state.gameOver &&
+  const canActNow = seat >= 0 && state.current === s && !state.gameOver &&
     state.pendingDiscard === 0 && !state.pendingNoble;
   let actionNote;
   if (canActNow) {
     actionNote = pay
       ? '确认后立即获得该卡的红利与声望'
       : (d.kind === 'board' ? '买不起也可以先预留，并获 1 枚黄金' : '筹码不足，可稍后再来购买');
+  } else if (seat < 0) {
+    actionNote = '观战中 · 只读';
   } else if (state.current !== s) {
     actionNote = '当前不是你的回合，可先查看明细';
   } else if (state.pendingDiscard > 0) {
@@ -7762,7 +7784,7 @@ function resetVoteVM(state, ui, seat, profile, room) {
   const myUid = String((profile && profile.uid) || '');
   const myEntry = voters.filter(function (v) { return v.uid === myUid; })[0];
   const myVote = vote.votes ? vote.votes[myUid] : undefined;
-  const isHost = (seat || 0) === 0;
+  const isHost = seat >= 0 && seat === state.players.findIndex(p => !p.isAI && p.joined !== false);
   const players = (state && state.players) || [];
 
   const rows = voters.map(function (v) {
@@ -7937,7 +7959,9 @@ function buildViewModel(state, ui, layout, ctx) {
     };
   }
 
-  const me = state.players[seat] || state.players[0];
+  // 观战随当前行动人展示资源，但权限、结算和投票始终用真实席位。
+  const viewSeat = seat < 0 ? state.current : seat;
+  const me = state.players[viewSeat];
   const rival = state.players[seat === 0 ? 1 : 0] || me;
   const isMyTurn = state.current === seat && !state.gameOver;
   const needDiscard = isMyTurn && state.pendingDiscard > 0;
@@ -7962,7 +7986,7 @@ function buildViewModel(state, ui, layout, ctx) {
     const cards = [];
     for (let i = 0; i < 4; i++) {
       const card = state.board[lv][i];
-      const vm = card ? cardVM(state, card, seat, r, i) : emptyCardVM(lv, i, r);
+      const vm = card ? cardVM(state, card, viewSeat, r, i) : emptyCardVM(lv, i, r);
       vm.selected = !!(ui.detail && ui.detail.kind === 'board' &&
         ui.detail.lv === lv && ui.detail.index === i);
       cards.push(vm);
@@ -8062,7 +8086,7 @@ function buildViewModel(state, ui, layout, ctx) {
 
   // 预留卡直接铺在桌面左侧空档里，卡面与待购区完全同款（插画 / 声望 / 红利 / 成本 / 购卡光环）
   const reservedCards = me.reserved.map(function (c, i) {
-    const vm = cardVM(state, c, seat);
+    const vm = cardVM(state, c, viewSeat);
     vm.index = i;
     vm.tiltStyle = 'transform:perspective(520px) rotateX(14deg) skewX(-6deg) scale(.99);';
     return vm;
@@ -8127,7 +8151,7 @@ function buildViewModel(state, ui, layout, ctx) {
   }
 
   // 工作台右下：本次选择 / 待确认摘要（只推演，不改 state）
-  const pick = pickVM(state, ui, seat, takeError, needDiscard);
+  const pick = pickVM(state, ui, viewSeat, takeError, needDiscard);
   // 「跳过」只在没有任何合法动作时出现（规则兜底），不做常驻按钮
   const canPass = isMyTurn && !needDiscard && !state.pendingNoble && !E.hasAnyAction(state);
 
@@ -8230,6 +8254,7 @@ function buildViewModel(state, ui, layout, ctx) {
       order[i].rank = rank;
       order[i].rankText = rank === 1 ? '第 1 名' : ('第 ' + rank + ' 名');
       order[i].isWinner = rank === 1 && state.winner !== -2;
+      if (state.winner === -2 && order[i].isMe && rank > 1) resultTitle = '你获得第 ' + rank + ' 名';
     }
     resultBoard = {
       rows: order,
@@ -8268,7 +8293,7 @@ function buildViewModel(state, ui, layout, ctx) {
     // 娱乐模式视图：模式标识 / 增益选择弹层 / 技能面板
     isEntertainment: Ent.isEntertainment(state),
     buffPick: (function () {
-      if (!Ent.isEntertainment(state)) return { open: false };
+      if (seat < 0 || !Ent.isEntertainment(state)) return { open: false };
       const mine = state.entertainment.buffs[seat];
       return {
         open: !!ui.buffPickOpen && !mine,
@@ -8277,7 +8302,7 @@ function buildViewModel(state, ui, layout, ctx) {
       };
     })(),
     skill: (function () {
-      if (!Ent.isEntertainment(state)) return { open: false, list: [], targets: [], result: null, pending: '' };
+      if (seat < 0 || !Ent.isEntertainment(state)) return { open: false, list: [], targets: [], result: null, pending: '' };
       const raw = ui.skillResultInfo || null;
       let result = null;
       if (raw) {
@@ -8344,7 +8369,7 @@ function buildViewModel(state, ui, layout, ctx) {
     roomCode: room ? room.code : '',
     roomMode: !!(room && room.mode === 'room'),
     roomBackend: room && room.backend === 'cloud' ? '云端同步' : '本机房间',
-    resetVote: resetVoteVM(state, ui, seat, profile, room),
+    resetVote: seat < 0 ? null : resetVoteVM(state, ui, seat, profile, room),
     profileDialog: profileVM(ui, profile),
     playerDetail: ui.showPlayerDetail ? playerDetailVM(state, ui.detailSeat, room, seat, avatars) : null,
     showLobby: !!ui.showLobby,
@@ -8382,13 +8407,13 @@ function buildViewModel(state, ui, layout, ctx) {
       reservedCount: me.reserved.length,
       reservedText: me.reserved.length + '/3',
       tokens: tokensVM(me, ALL),
-      discounts: discountsVM(state, seat),
+      discounts: discountsVM(state, viewSeat),
       // 红利行固定 5 色，与筹码行逐列对齐
-      discountCells: discountCellsVM(state, seat),
+      discountCells: discountCellsVM(state, viewSeat),
       // 工作台两行资源：同色同序（白蓝绿红黑 + 黄金末位），零值可读。
       // 退还阶段下发「已选枚数」；拿取/购买阶段下发逐列 +n / −n 实时预览。
       res: (function () {
-        const r = myResourceVM(state, seat);
+        const r = myResourceVM(state, viewSeat);
         const plan = ui.discardPlan || [];
         const gainMap = {};
         (pick.gain || []).forEach(function (g) { if (g.show) gainMap[g.key] = g.gainText; });
@@ -8435,7 +8460,7 @@ function buildViewModel(state, ui, layout, ctx) {
     pickHint: pickHint,
     // 主动托管状态：自己是否托管、以及是否允许托管（人机局无意义）
     meAutoPlay: !!(me && me.autoPlay),
-    canAutoPlay: !!(room && room.mode === 'room') && !state.gameOver,
+    canAutoPlay: seat >= 0 && !!(room && room.mode === 'room') && !state.gameOver,
     // 「跳过」是规则兜底，只在无合法动作时出现
     canPass: canPass,
     detail: detailVM(state, ui, seat),
@@ -8444,7 +8469,7 @@ function buildViewModel(state, ui, layout, ctx) {
       const noble = (state.nobles || []).filter(function (n) { return n.id === ui.nobleDetailId; })[0];
       if (!noble) return null;
       const slot = nobleSlot(noble);
-      const disc = E.getDiscounts(state, seat);
+      const disc = E.getDiscounts(state, viewSeat);
       const reqs = nobleReqs(noble).map(function (r) {
         const have = disc[r.key] || 0;
         return Object.assign({}, r, {
@@ -8483,8 +8508,8 @@ function buildViewModel(state, ui, layout, ctx) {
     turnFlash: ui.turnFlash || null,
     turnClock: clockVM(state, ui),
     nobleChoice: nobleChoice,
-    meSeatNo: E.seatNoOf(state, seat),
-    meSeatLabel: E.seatNoOf(state, seat) + ' 号位'
+    meSeatNo: E.seatNoOf(state, viewSeat),
+    meSeatLabel: E.seatNoOf(state, viewSeat) + ' 号位'
   };
 }
 
@@ -8948,7 +8973,7 @@ Page(withTapSound({
    */
   maybeRecordResult() {
     const st = this.state;
-    if (!st || !st.gameOver || this._resultRecorded) return;
+    if (!st || !st.gameOver || this._resultRecorded || this._syncing || this._recovering) return;
     // 观战者没有席位，绝不能记账。旧实现靠 `players[seat] || players[0]` 兜底，
     // mySeat=-1 时会回退成房主：观战一局就用自己的账号记一条「房主的分数 /
     // 卡数 / 贵族」，且 mode='room' + humanCount≥2 满足天梯准入被推上榜，
@@ -9005,7 +9030,7 @@ Page(withTapSound({
       rank: rank,
       score: me.points,
       win: st.winner === seat,
-      tie: st.winner === -2,
+      tie: st.winner === -2 && rank === 1,
       turns: st.turnCount,
       // 天梯榜六项指标里的三项：发展卡 / 贵族 / 回合平均耗时
       cards: (me.cards || []).length,
@@ -9018,7 +9043,7 @@ Page(withTapSound({
     // 结算后才把本局增量推上云，榜单一局只写一次（_resultRecorded + gameId 双重幂等）
     this.publishLeaderboard(rec);
     // 胜负音效放在记账之后：确认这一局真的入账了才响，避免重连撞旧快照时误响
-    Sound.play(st.winner === seat ? 'win' : (st.winner === -2 ? 'noble' : 'lose'));
+    Sound.play(st.winner === seat ? 'win' : (st.winner === -2 && rank === 1 ? 'noble' : 'lose'));
     this.clearReadyOnFinish();
   },
 
@@ -9029,22 +9054,24 @@ Page(withTapSound({
    * 不清的话，还停在结算画面的人 ready 仍是 true，房主的「开始牌局」会被
    * allSettled 直接放行 —— 等于没等他们回来，与「各自决定去留」相悖。
    *
-   * 由结算记账的那台设备写（_resultRecorded + gameId 双重幂等），全桌只有一个
-   * 写入者，不存在并发。CAS 冲突就放弃：下一轮结算记账会重试，且清 ready 本身
-   * 幂等，晚一轮不影响正确性。
+   * 各端可能同时结算。只按开局版本尝试，不能重放覆盖其他人刚点的准备。
    */
   clearReadyOnFinish() {
     if (this.mode !== 'room' || !this.room || !R.hasCloud() || !this._cloudCode) return;
-    const seats = (this.room.seats || []).map(function (s, i) {
+    const seats = this.nextRoomSeats().map(function (s, i) {
       if (!s || s.isAI) return s;
       // 0 号席是房主：房主恒视为已准备（见 roomScreenVM），保持 true 免得它自己被拦
       return Object.assign({}, s, { index: i, ready: i === 0 });
     });
     const that = this;
-    R.cloudUpdateSeats(this._cloudCode, seats, this._roomVersion || 1).then(function (res) {
-      if (that._unloaded || !res.ok) return;
+    const code = this._cloudCode;
+    const write = seats[0].uid !== this.room.hostUid
+      ? R.cloudUpdateRoom(code, { seats, host_uid: seats[0].uid }, this._roomVersion)
+      : R.cloudUpdateSeats(code, seats, this._roomVersion || 1);
+    this._finishWrite = write.then(function (res) {
+      if (that._unloaded || code !== that._cloudCode || !res.ok || res.version < that._roomVersion) return;
       that._roomVersion = res.version;
-    }).catch(function () { /* 下一轮结算记账会重试 */ });
+    });
   },
 
   /**
@@ -9180,12 +9207,17 @@ Page(withTapSound({
       this.ui.showDiscard = false;
       this.ui.discardDone = {};
     }
-    this.setData(buildViewModel(this.state, this.ui, this._layout, {
+    const view = buildViewModel(this.state, this.ui, this._layout, {
       room: this.room, profile: this.profile, mySeat: this.mySeat,
       avatars: this._avatars || {},
       // 观战标识由页面实例决定，不属于 state；显式传进视图构建
       spectating: !!this._spectating
-    }));
+    });
+    if (view.gameOver && (this._syncing || this._recovering)) {
+      view.gameOver = false;
+      view.statusText = '正在确认结算…';
+    }
+    this.setData(view);
     if (this._hidden || this._unloaded) return;
     // 席位里只有 uid：新面孔入席时补一次头像，能命中缓存就不发请求
     this.syncAvatars();
@@ -9375,12 +9407,12 @@ Page(withTapSound({
       this.refresh(vote.status === 'open' ? '请完成重开投票' : '');
       return;
     }
-    if (this.mySeat !== 0) {
+    if (!this.aiContext().isHost) {
       this.refresh('只有房主可以发起重开投票');
       return;
     }
     const that = this;
-    const start = function () { that.startResetVote(); };
+    const start = function () { if (that.state === st) that.startResetVote(); };
     if (typeof wx === 'undefined' || !wx.showModal) { start(); return; }
     wx.showModal({
       title: '发起重开投票？',
@@ -9394,7 +9426,7 @@ Page(withTapSound({
   /** 生成投票并写进快照；弹层里的「重新发起」直接走这里，不再叠一层确认。 */
   startResetVote() {
     const st = this.state;
-    if (!st || st.gameOver || this.mySeat !== 0) return;
+    if (!st || st.gameOver || !this.aiContext().isHost) return;
     if (!V.canStart(st.resetVote, true)) { this.refresh('已有进行中的重开投票'); return; }
     const uid = (this.profile && this.profile.uid) || '';
     const name = displayName(st.players[this.mySeat || 0], '房主');
@@ -9440,10 +9472,9 @@ Page(withTapSound({
    */
   checkResetVotePassed() {
     const v = this.state && this.state.resetVote;
-    if (!v || v.status !== 'passed' || this.mySeat !== 0) return false;
+    if (!v || v.status !== 'passed' || !this.aiContext().isHost || this._resetting || this._recovering || this._syncing || this._mutating) return false;
     const key = String(v.id || '');
     if (this._resetVoteHandled === key) return false;
-    this._resetVoteHandled = key;
     // 牌局未结束就被作废，走「整桌重置」那条路，不能用结算后那套各自回房间
     this.backToLobby(true);
     return true;
@@ -9456,42 +9487,54 @@ Page(withTapSound({
    * 拿旧 state 覆盖会把那一步动作抹掉 —— 这是快照型同步最容易踩的坑。
    */
   writeResetVote(mutator, message) {
-    const that = this;
-    const adopt = function (st) {
-      that.adoptCloudState(st, false);
-      that.ui.resetVoteHiddenKey = '';
-      that.refresh(message || '');
-    };
+    this.ui.resetVoteHiddenKey = '';
+    this.changeGame(mutator, message);
+  },
+
+  // 投票、选增益和投降可由不同席位同时发起。冲突后在最新快照重放意图。
+  async changeGame(mutator, message, done) {
+    if (this._spectating || !this.state || this.state.gameOver || this.gameLocked()) return;
+    if (this._syncing) { this.refresh('操作同步中，请稍后重试'); return; }
     if (!R.hasCloud() || !this._cloudCode) {
-      if (!this.state) return;
-      if (!mutator(this.state)) { this.refresh('投票状态未变化'); return; }
-      adopt(this.state);
+      if (mutator(this.state)) {
+        if (done) done(this.state);
+        else this.refresh(message);
+      }
       return;
     }
-    const attempt = function (n) {
-      R.cloudPullGame(that._cloudCode).then(function (res) {
-        if (that._unloaded) return;
-        if (!res.ok || !res.state || res.state.lobby) {
-          that.refresh('云端牌局已更新，请重试');
-          return;
+    const code = this._cloudCode, gid = this.state.gameId, uid = this.profile.uid;
+    const epoch = this.invalidatePoll();
+    const stale = () => this._unloaded || this._epoch !== epoch || code !== this._cloudCode || uid !== this.profile.uid;
+    this._mutating = true;
+    for (let n = 0; n < 3; n++) {
+      const res = await R.cloudPullGame(code);
+      if (stale()) return;
+      const st = res.state;
+      if (!res.ok || !st || !st.players || st.gameId !== gid || st.gameOver ||
+          (st.resetVote && st.resetVote.status === 'passed') || !mutator(st)) break;
+      const saved = await R.cloudPushState(code, st, res.version);
+      if (stale()) return;
+      if (saved.ok) {
+        this._mutating = false;
+        this._cloudVersion = saved.version;
+        this.adoptCloudState(st, false);
+        if (done) done(st);
+        else {
+          this.refresh(message);
+          this.maybeRunAi({ ended: true });
         }
-        const st = res.state;
-        if (!mutator(st)) { that.refresh('投票状态未变化'); return; }
-        R.cloudPushState(that._cloudCode, st, res.version).then(function (saved) {
-          if (that._unloaded) return;
-          if (saved.ok) {
-            that._cloudVersion = saved.version;
-            adopt(st);
-          } else if (saved.conflict && n < 2) {
-            attempt(n + 1);
-          } else {
-            that.pollCloud(true);
-            that.refresh('投票同步失败，请重试');
-          }
-        }).catch(function () { that.refresh('投票同步失败，请重试'); });
-      }).catch(function () { that.refresh('投票同步失败，请重试'); });
-    };
-    attempt(0);
+        return;
+      }
+      if (!saved.conflict) break;
+    }
+    this._mutating = false;
+    this.recoverGame({ error: '操作未确认，正在重新读取牌局' });
+  },
+
+  gameLocked() {
+    return this._recovering || this._mutating || this._resetting || this._starting ||
+      (this.state && this.state.resetVote && this.state.resetVote.status === 'passed') ||
+      (this.room && this.room.backend === 'cloud' && !R.hasCloud());
   },
 
   onMenuQuitGame() {
@@ -9932,7 +9975,7 @@ Page(withTapSound({
    * 「超时立即由机器人接管」变成超时十几秒后才动，与规则文案不符。
    */
   onTurnTimeout() {
-    if (this._timeoutFired) return;
+    if (this._timeoutFired || this.gameLocked() || this._spectating) return;
     const st = this.state;
     if (!st || st.gameOver || this.ui.screen !== 'game') return;
     const actor = st.players[st.current] || {};
@@ -9940,7 +9983,7 @@ Page(withTapSound({
     if (actor.isAI || actor.autoPlay || (actor.type === 'remote' && !actor.joined)) return;
 
     const cloudRoom = this.mode === 'room' && R.hasCloud();
-    if (cloudRoom && this.mySeat !== 0) {
+    if (cloudRoom && !this.aiContext().isHost) {
       this._timeoutFired = true;
       this.refresh('对方超时 · 房主正在代为完成本回合');
       return;
@@ -9976,7 +10019,8 @@ Page(withTapSound({
    */
   runForcedTurn(message) {
     const s = this.state;
-    if (!s || s.gameOver) return false;
+    if (!s || s.gameOver || this.gameLocked() || this._spectating ||
+        (this.mode === 'room' && R.hasCloud() && !this.aiContext().isHost)) return false;
     // 旧实现在这里按「房间模式 + 未登录」一刀切 return false。但那种状态下
     // 云端请求全部 offline，牌局其实只有本机一台设备：pushCloudState() 会因
     // hasCloud()=false 直接返回，本地推进不会与任何设备抢写。保留短路只会让
@@ -9999,8 +10043,8 @@ Page(withTapSound({
       acted = true;
     }
     const finished = s.gameOver || s.turnCount > startTurn;
-    this.refresh(message || '超时 · 机器人已代为完成本回合');
     if (acted) this.pushCloudState();
+    this.refresh(message || '超时 · 机器人已代为完成本回合');
     // 换手后若轮到的席位本就是机器人 / 空席，交给常规链路继续，不在这里抢跑
     if (!s.gameOver && needsAutoPlay(s, this.aiContext())) this.scheduleAi();
     return finished;
@@ -10010,7 +10054,7 @@ Page(withTapSound({
 
   /** 把「在哪个房间、坐哪一席、停在哪个界面」写进本地会话 */
   saveSession() {
-    if (!R.hasCloud() || !this._cloudCode || !this.room) return;
+    if (this._spectating || !R.hasCloud() || !this._cloudCode || !this.room) return;
     R.saveSession({
       code: this._cloudCode,
       seat: this.mySeat,
@@ -10062,6 +10106,7 @@ Page(withTapSound({
 
   /** 房间没了（房主解散 / 过期 / 云上查不到）：收摊回首页，别让轮询永远空转 */
   handleRoomLost(reason, message) {
+    this.resetCloudRequests();
     this.stopCloudPolling();
     this.clearSession();
     this.state = null;
@@ -10104,10 +10149,12 @@ Page(withTapSound({
     if (uids.length <= 1) return;   // 只有一个人在场，没什么可回收的
 
     this._reaping = true;
-    U.listOnlineUids(uids).then(function (online) {
+    U.listOnlineUids(uids, R.HEARTBEAT_STALE_MS).then(function (online) {
       that._reaping = false;
-      if (that._unloaded || that._cloudCode !== code) return;
-      const map = (online && online.map) || {};
+      if (!online || !online.ok || !online.map || that._unloaded || that._cloudCode !== code ||
+          that.ui.screen !== 'room' || that._starting || that._roomVersion !== version) return;
+      const map = online.map;
+      if (myUid) map[myUid] = true;
       const now = Date.now();
       // 先按在线集合刷新活跃时间，再判断谁超时
       const stamped = R.stampSeatActivity(seats, map, now);
@@ -10116,10 +10163,15 @@ Page(withTapSound({
 
       // 只要席位有变化就写回。CAS 冲突（别人刚改过）直接放弃，
       // 下一轮轮询会基于新版本重算，不需要重试逻辑。
-      R.cloudUpdateSeats(code, reaped.seats, version).then(function (res) {
+      const patch = { seats: reaped.seats };
+      if (reaped.newHostUid) patch.host_uid = reaped.newHostUid;
+      R.cloudUpdateRoom(code, patch, version).then(function (res) {
         if (that._unloaded || that._cloudCode !== code) return;
-        if (!res.ok) return;
+        if (!res.ok || !that.room || that._roomVersion > res.version) return;
         that._roomVersion = res.version;
+        that.room.seats = reaped.seats;
+        if (reaped.newHostUid) that.room.hostUid = reaped.newHostUid;
+        that.mySeat = that.resolveMySeat(reaped.seats);
         // 本机自己被回收（心跳丢失）：按被移出处理，退出房间而不是留在原地。
         // 旧实现只处理「房主顺延给别人」，自己被回收时会继续用失效的 mySeat。
         if (myUid && reaped.dropped.indexOf(myUid) >= 0) {
@@ -10185,7 +10237,24 @@ Page(withTapSound({
   /* ---------- 云端牌局同步（浏览器预览下全部为空操作） ---------- */
 
   aiContext() {
-    return { cloud: R.requiresWechatLogin() || R.hasCloud(), isHost: this.mySeat === 0 };
+    const cloud = this.mode === 'room' && (R.requiresWechatLogin() || R.hasCloud());
+    const driver = this.state ? this.state.players.findIndex(p => !p.isAI && p.joined !== false) : 0;
+    return { cloud, isHost: !this._spectating && driver >= 0 && this.mySeat === driver };
+  },
+
+  // 仅在离开牌桌时重排房间。对局中玩家索引、分数和先手锚点必须保持不变。
+  nextRoomSeats() {
+    const players = this.state.players;
+    const seats = this.room.seats.map((s, i) => players[i].isAI && !s.isAI
+      ? Object.assign({}, s, { uid: '', isAI: true, type: 'bot', joined: true, ready: true }) : s);
+    const heir = seats.findIndex(s => !s.isAI && s.joined);
+    if (heir > 0) {
+      const bot = Object.assign({}, seats[0], { index: heir });
+      delete bot.roomThemeId;
+      seats[0] = Object.assign({}, seats[heir], { index: 0, type: 'self', roomThemeId: seats[0].roomThemeId });
+      seats[heir] = bot;
+    }
+    return seats;
   },
 
   createCloudRoom() {
@@ -10257,7 +10326,7 @@ Page(withTapSound({
       that.ui.netNotice = '';
       that.ui.homeNotice = '';
 
-      if (res.status === 'playing' && res.state) {
+      if (res.status === 'playing' && res.state && res.state.players) {
         that.adoptCloudState(res.state, true);
         that.ui.screen = 'game';
         that.startCloudPolling();
@@ -10337,7 +10406,7 @@ Page(withTapSound({
       that._netDown = false;
       that.ui.netNotice = '';
 
-      if (res.status === 'playing' && res.state) {
+      if (res.status === 'playing' && res.state && res.state.players) {
         // 恢复会话 / 好友进场：已结束的牌局不补记战绩（见 adoptCloudState）
         that.adoptCloudState(res.state, true);
         if (res.state.lastAction) that._seenActionId = res.state.lastAction.id;
@@ -10390,17 +10459,12 @@ Page(withTapSound({
     const sameGame = !!nextGid && prevGid === nextGid;
     const ended = !!(st && st.gameOver);
     this.state = st;
+    if (!this._spectating && Ent.isEntertainment(st)) {
+      this.ui.buffPickOpen = !ended && !st.entertainment.buffs[this.mySeat];
+    }
     if (!entering) return;
     this._resultRecorded = !!(ended || (sameGame && this._resultRecorded));
     if (!sameGame && !ended) this._gameStartedAt = Date.now();
-    // 娱乐模式：联机各端首次进场时，若本机席位尚未选增益则弹出选择层。
-    // 只在进入新局且非终局时弹，避免每次轮询覆盖玩家正在进行的选 buff 操作。
-    // 观战者（mySeat = -1）不参与对局，绝不能弹增益选择。
-    if (!sameGame && !ended && !this._spectating && Ent.isEntertainment(st)) {
-      const seat = this.mySeat >= 0 ? this.mySeat : 0;
-      const mine = st.entertainment.buffs[seat];
-      this.ui.buffPickOpen = !mine;
-    }
   },
 
   /**
@@ -10442,7 +10506,7 @@ Page(withTapSound({
     R.cloudPullGame(this._cloudCode).then(function (res) {
       if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid) return;
       that._enteringGame = false;
-      if (!res.ok) return;         // 快照还没写完，下一轮轮询再试
+      if (!res.ok || !res.state || !res.state.players || that.ui.screen !== 'room' || that._starting) return;
       that.adoptCloudState(res.state, true);
       that._cloudVersion = res.version;
       // 进场不重放上一手：重连回来先看清牌面，再看别人下一步怎么走
@@ -10461,34 +10525,46 @@ Page(withTapSound({
     });
   },
 
-  /** 每次合法动作后提交快照；并发动作排队，避免漏推 */
-  pushCloudState() {
-    if (!R.hasCloud() || !this._cloudCode || !this.state) return;
-    if (this._syncing) { this._pendingPush = true; return; }
+  // 后续快照包含此前每一步（例如连续退筹码）。只合并尚未发出的快照。
+  pushCloudState(queued) {
+    if (!R.hasCloud() || !this._cloudCode || !this.state || this._spectating || this.gameLocked()) return;
+    const snapshot = queued || JSON.parse(JSON.stringify(this.state));
+    if (this._syncing) { this._pendingPush = snapshot; return; }
     const that = this;
     const code = this._cloudCode;
     const ownerUid = this.profile.uid;
     const expected = this._cloudVersion;
-    const snapshot = JSON.parse(JSON.stringify(this.state));
+    const epoch = this.invalidatePoll();
     this._syncing = true;
     R.cloudPushState(this._cloudCode, snapshot, expected).then(function (res) {
-      if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid) return;
+      if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid || that._epoch !== epoch) return;
       that._syncing = false;
+      const next = that._pendingPush;
+      that._pendingPush = null;
       if (res.ok) {
         that._cloudVersion = res.version;
+        if (next) that.pushCloudState(next);
         that.noteNetOk();
-      } else if (res.conflict) {
-        that.pollCloud(true);
-      } else if (!res.offline) {
-        that.noteNetFail(res);
-        that.ui.roomNotice = '云端同步失败：' + res.error;
-        that.refresh('');
-      }
-      if (that._pendingPush) {
-        that._pendingPush = false;
-        that.pushCloudState();
+        if (!next && snapshot.gameOver) that.refresh('');
+      } else {
+        that.recoverGame(res);
       }
     });
+  },
+
+  // 写入开始即作废先前发出的读请求，迟到的响应不能解锁后续请求。
+  invalidatePoll() {
+    this._polling = false;
+    this._epoch = (this._epoch || 0) + 1;
+    return this._epoch;
+  },
+
+  recoverGame(res) {
+    this._recovering = true;
+    this.clearTimer();
+    this.ui.discardDone = {};
+    this.refresh(res.error || '同步失败，正在重新读取牌局');
+    this.pollCloud(true);
   },
 
   startCloudPolling() {
@@ -10508,6 +10584,9 @@ Page(withTapSound({
   },
 
   resetCloudRequests() {
+    this.invalidatePoll();
+    this._finishWrite = null;
+    this._recovering = this._starting = this._mutating = this._resetting = false;
     this._syncing = false;
     this._polling = false;
     this._pendingPush = false;
@@ -10804,7 +10883,8 @@ Page(withTapSound({
    *   牌桌 → 拉牌局快照（state / version）
    */
   pollCloud(force) {
-    if (!R.hasCloud() || !this._cloudCode || this._polling) return;
+    if (!R.hasCloud() || !this._cloudCode || this._polling || this._syncing || this._starting || this._mutating || this._resetting) return;
+    const epoch = this._epoch;
     const that = this;
     const code = this._cloudCode;
     const ownerUid = this.profile.uid;
@@ -10812,7 +10892,7 @@ Page(withTapSound({
     if (this.ui.screen === 'room') {
       this._polling = true;
       R.cloudPullRoom(this._cloudCode).then(function (res) {
-        if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid) return;
+        if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid || that._epoch !== epoch) return;
         that._polling = false;
         if (!res.ok) {
           // 房间行都不存在了：不是网络抖动，直接收摊
@@ -10870,11 +10950,18 @@ Page(withTapSound({
     const known = this._cloudVersion;
     this._polling = true;
     R.cloudPullGame(this._cloudCode).then(function (res) {
-      if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid) return;
+      if (that._unloaded || that._cloudCode !== code || that.profile.uid !== ownerUid || that._epoch !== epoch) return;
       that._polling = false;
       if (!res.ok) { that.noteNetFail(res); return; }
-      that.noteNetOk();
-      if (!force && res.version === known) return;
+      if (!force && !that._recovering && res.version === known &&
+          res.state && that.state && res.state.gameId === that.state.gameId && !res.state.lobby) {
+        that.noteNetOk();
+        that.checkResetVotePassed();
+        return;
+      }
+      if (!res.state || (!res.state.lobby && !res.state.players)) return;
+      that._recovering = false;
+      that._timeoutFired = false;
       // 房主已回到大厅：其他设备同步退回房间界面重新准备
       if (res.state && res.state.lobby) {
         that.state = null;
@@ -10889,6 +10976,7 @@ Page(withTapSound({
       that._cloudVersion = res.version;
       // 轮询替换不算进场：本机亲历了这局，结算时照常记账
       that.adoptCloudState(res.state, false);
+      that.noteNetOk();
       that.ui.detail = null;
       that.ui.selectedGems = [];
       that.ui.discardPlan = [];
@@ -10907,11 +10995,13 @@ Page(withTapSound({
     this.scheduleAi();
   },
 
-  scheduleAi() {
+  scheduleAi(delay) {
     this.clearTimer();
     const that = this;
-    const waitMs = this.ui && this.ui.showcase ? 1750 : 820;
+    const st = this.state, turn = st.turnCount, actor = st.current;
+    const waitMs = delay || (this.ui && this.ui.showcase ? 1750 : 820);
     this._aiTimer = setTimeout(function () {
+      if (that.state !== st || st.turnCount !== turn || st.current !== actor) return;
       that._aiTimer = null;
       that.runAi();
     }, waitMs);
@@ -10921,7 +11011,7 @@ Page(withTapSound({
     if (this.mode === 'room' && R.requiresWechatLogin() && !R.hasCloud()) return;
     const s = this.state;
     if (!s || s.gameOver) return;
-    if (!force && !needsAutoPlay(s, this.aiContext())) return;
+    if (this.gameLocked() || this._spectating || !needsAutoPlay(s, this.aiContext())) return;
     const actorSeat = s.current;
     const actor = displayName(s.players[actorSeat], '玩家');
     const aiAction = AI.chooseAction(s);
@@ -10935,12 +11025,16 @@ Page(withTapSound({
       this.ui.showcase = preShowcase;
     }
     this.stampAction(aiAction, card, actorSeat);
-    this.refresh(message || (result.ok ? actor + ' · ' + result.message : result.error));
     if (result.ok) this.pushCloudState();
+    this.refresh(message || (result.ok ? actor + ' · ' + result.message : result.error));
     if (!s.gameOver && needsAutoPlay(s, this.aiContext())) this.scheduleAi();
   },
 
   applyPlayerAction(action, successMessage) {
+    const st = this.state;
+    if (!st || this._spectating || this.ui.screen !== 'game' || st.gameOver || this.gameLocked() ||
+        st.current !== this.mySeat || !st.players[this.mySeat] || st.players[this.mySeat].autoPlay ||
+        st.players[this.mySeat].isAI || this.ui.buffPickOpen) return false;
     if (this.mode === 'room' && R.requiresWechatLogin() && !R.hasCloud()) {
       this.refresh('请重新微信登录后继续牌局');
       return false;
@@ -10992,8 +11086,8 @@ Page(withTapSound({
     this.ui.discardPlan = [];
     this.ui.detail = null;
     this.ui.showReserved = false;
-    this.refresh(successMessage || result.message);
     this.pushCloudState();
+    this.refresh(successMessage || result.message);
     this.maybeRunAi(result);
     return true;
   },
@@ -11246,7 +11340,7 @@ Page(withTapSound({
    */
   onDiscardOne(event) {
     const s = this.state;
-    if (!s || s.gameOver || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
+    if (!s || s.gameOver || this.gameLocked() || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
     const key = event.currentTarget.dataset.key;
     if (ALL.indexOf(key) < 0) return;
     const p = s.players[this.mySeat];
@@ -11265,7 +11359,7 @@ Page(withTapSound({
   /** 一键退够：从持有量最多的颜色开始凑满 pendingDiscard */
   onDiscardAll() {
     const s = this.state;
-    if (!s || s.gameOver || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
+    if (!s || s.gameOver || this.gameLocked() || s.current !== this.mySeat || s.pendingDiscard <= 0) return;
     const p = s.players[this.mySeat];
     if (!p) return;
     const need = s.pendingDiscard;
@@ -11306,7 +11400,8 @@ Page(withTapSound({
   onTapReservedCard(event) {
     const s = this.state;
     const index = Number(event.currentTarget.dataset.index);
-    if (!s || !s.players[this.mySeat].reserved[index]) return;
+    const player = s && s.players[this._spectating ? s.current : this.mySeat];
+    if (!player || !player.reserved[index]) return;
     // 预留卡随时可点开看明细；能否购买由弹层按钮的 canAct 决定
     this.ui.detail = { kind: 'reserved', lv: -1, index: index, key: '' };
     this.ui.showReserved = false;
@@ -11348,7 +11443,7 @@ Page(withTapSound({
 
   onTapDeck(event) {
     const s = this.state;
-    if (s.current !== this.mySeat || s.gameOver || s.pendingDiscard > 0) {
+    if (!s || s.current !== this.mySeat || s.gameOver || s.pendingDiscard > 0 || s.pendingNoble || this.gameLocked()) {
       this.refresh('现在不是你的行动阶段');
       return;
     }
@@ -11362,13 +11457,16 @@ Page(withTapSound({
       return;
     }
     const that = this;
+    const turn = s.turnCount, seat = this.mySeat, gid = s.gameId;
     wx.showModal({
       title: '预留牌库顶',
       content: '从' + D.DECK_META[lv].name + '（剩 ' + s.decks[lv].length + ' 张）盲抽 1 张加入预留区，并获得 1 枚黄金筹码。',
       confirmText: '预留',
       cancelText: '取消',
       success(res) {
-        if (res.confirm) that.applyPlayerAction({ type: 'reserveDeck', lv: lv });
+        if (res.confirm && that.state === s && s.gameId === gid && s.turnCount === turn && that.mySeat === seat) {
+          that.applyPlayerAction({ type: 'reserveDeck', lv: lv });
+        }
       }
     });
   },
@@ -11592,22 +11690,25 @@ Page(withTapSound({
 
   /** 开局选择增益：写入 state（随快照同步），机器人自动补齐，再继续 AI 流程 */
   onPickBuff(event) {
-    if (!Ent.isEntertainment(this.state) || this.ui.buffPickOpen === false) return;
+    if (this._spectating || !Ent.isEntertainment(this.state) || !this.ui.buffPickOpen) return;
     const id = event && event.currentTarget && event.currentTarget.dataset.id;
-    const r = Ent.applyBuff(this.state, this.mySeat || 0, id, Math.random);
-    if (!r.ok) { this.refresh(r.error); return; }
-    // 机器人席位各自自动选一个，避免它们没有增益（纯数据层保证守恒）
-    const s = this.state;
-    for (let i = 0; i < s.players.length; i++) {
-      if (!s.players[i].isAI || s.entertainment.buffs[i]) continue;
-      const pool = Ent.BUFFS;
-      Ent.applyBuff(s, i, pool[Math.floor(Math.random() * pool.length)].id, Math.random);
-    }
-    this.ui.buffPickOpen = false;
-    haptic('light');
-    this.refresh('已获得增益 · ' + (r.detail || ''));
-    this.pushCloudState();
-    this.maybeRunAi({ ended: true });
+    let detail;
+    return this.changeGame(s => {
+      const r = Ent.applyBuff(s, this.mySeat, id, Math.random);
+      if (!r.ok) { this.refresh(r.error); return false; }
+      detail = r.detail;
+      for (let i = 0; i < s.players.length; i++) {
+        if (!s.players[i].isAI || s.entertainment.buffs[i]) continue;
+        const pool = Ent.BUFFS;
+        Ent.applyBuff(s, i, pool[Math.floor(Math.random() * pool.length)].id, Math.random);
+      }
+      return true;
+    }, '', () => {
+      this.ui.buffPickOpen = false;
+      haptic('light');
+      this.refresh('已获得增益 · ' + (detail || ''));
+      this.maybeRunAi({ ended: true });
+    });
   },
 
   /** 打开技能面板：仅本人回合、无待处理事项时可用 */
@@ -11852,7 +11953,7 @@ Page(withTapSound({
     this.refresh(next ? '已准备，等待房主开始' : '已取消准备');
     if (!R.hasCloud()) return;
     const that = this;
-    R.cloudSetSeat(this._cloudCode, this.mySeat, { ready: next }).then(function (res) {
+    R.cloudSetSeat(this._cloudCode, this.mySeat, { ready: next }, this.profile.uid).then(function (res) {
       if (res.ok) { that._roomVersion = res.version; return; }
       if (res.conflict) { that.pollCloud(true); return; }
       if (!res.offline) {
@@ -11909,7 +12010,7 @@ Page(withTapSound({
     this.refresh('');
     if (!R.hasCloud()) return;
     const that = this;
-    R.cloudSetSeat(this._cloudCode, i, this.room.seats[i]).then(function (res) {
+    R.cloudSetSeat(this._cloudCode, i, this.room.seats[i], this.profile.uid).then(function (res) {
       if (res.ok) { that._roomVersion = res.version; return; }
       if (res.conflict) { that.pollCloud(true); return; }
       if (!res.offline) { that.ui.roomNotice = res.error; that.refresh(''); }
@@ -11997,6 +12098,8 @@ Page(withTapSound({
   },
 
   beginRoomGame() {
+    if (this._starting || this._spectating || !this.room) return;
+    if (this.room.backend === 'cloud' && !R.hasCloud()) { this.refresh('请重新登录后开局'); return; }
     this.clearTimer();
     // 新一局开始：清掉「上一局已结算」标记，否则旧 gameId 会挡住本局进场
     this._lastOverGameId = '';
@@ -12006,21 +12109,45 @@ Page(withTapSound({
     // 随机抽出本局 1 号位：联机局不再固定房主 0 号先动，否则后加入的人永远后手。
     // 抽中的人即 1 号位，号位沿座次顺延编号，行动恒从 1 号位起、到末位号位收尾结算。
     // 锚点写进 state 随快照下发，其他端直接读 startSeat / current，不各自抽签。
-    this.state = E.createGame({
+    const game = E.createGame({
       playerCount: seats.length,
       seats: seats,
       firstSeat: R.randomFirstSeat(seats.length)
     });
     // 一局一条：房主生成一次，随快照下发，其他端不再各自生成。
     // 重连 / 跨设备拿到同一份 gameId 时按它去重，不会重复记一条战绩。
-    this.state.gameId = newGameId();
+    game.gameId = newGameId();
     // 回合计时随房间配置下发，所有设备看到同一份限时
-    this.state.turnLimit = R.normTurnLimit(this.room.turnLimit);
-    this.state.themeId = T.roomId(this.room);
+    game.turnLimit = R.normTurnLimit(this.room.turnLimit);
+    game.themeId = T.roomId(this.room);
     // 娱乐模式由房主建房时选定，写进 state 随快照下发；其他端据此弹增益选择
     if (this.ui.lobbyMode === 'entertainment') {
-      Ent.enable(this.state);
+      Ent.enable(game);
     }
+    if (!R.hasCloud()) { this.openStartedGame(game, seats); return; }
+    const code = this._cloudCode;
+    const epoch = this.invalidatePoll();
+    this._starting = true;
+    R.cloudStartGame(code, game, this._roomVersion || 1, seats).then(res => {
+      if (this._unloaded || this._epoch !== epoch || code !== this._cloudCode) return;
+      this._starting = false;
+      if (res.version) this._roomVersion = res.version;
+      if (!res.ok) {
+        this.ui.roomNotice = res.error || '开局同步失败，请重试';
+        this.refresh(this.ui.roomNotice);
+        this.startCloudPolling();
+        this.pollCloud(true);
+        return;
+      }
+      this._cloudVersion = res.gameVersion || 1;
+      this.openStartedGame(game, seats);
+      this.startCloudPolling();
+    });
+  },
+
+  openStartedGame(game, seats) {
+    this.state = game;
+    this.ui.buffPickOpen = Ent.isEntertainment(game);
     this.room.seats = seats;
     this.room.status = 'playing';
     this.room.playerCount = seats.length;
@@ -12037,38 +12164,7 @@ Page(withTapSound({
     this.resetTurnUI();
     this.refresh('');
     this.saveSession();
-    if (!R.hasCloud()) {
-      this.maybeRunAi({ ended: true });
-      return;
-    }
-    const that = this;
-    R.cloudStartGame(this._cloudCode, this.state, this._roomVersion || 1, seats).then(function (res) {
-      if (res.ok) {
-        that._cloudVersion = res.gameVersion || 1;
-      } else if (res.rolledBack) {
-        // 云端已把房间退回 lobby：本地必须一起退回房间层，否则只有房主在
-        // 一副云端不存在的牌桌上，其他设备看到的仍是 lobby，两边彻底分叉。
-        if (res.version) that._roomVersion = res.version;
-        that._cloudVersion = 0;
-        that.state = null;
-        that.ui.screen = 'room';
-        that.ui.showLobby = false;
-        that.ui.detail = null;
-        that.ui.selectedGems = [];
-        that.ui.discardPlan = [];
-        that.ui.roomNotice = res.error;
-        that.clearSession();
-        that.refresh(res.error);
-        that.startCloudPolling();
-        return;
-      } else if (res.conflict) {
-        that.ui.roomNotice = '房间状态刚被更新，请重试';
-      } else if (!res.offline) {
-        that.ui.roomNotice = '开局同步失败：' + res.error;
-      }
-      that.startCloudPolling();
-      that.maybeRunAi({ ended: true });
-    });
+    this.maybeRunAi({ ended: true });
   },
 
   /**
@@ -12085,6 +12181,16 @@ Page(withTapSound({
    * @param {boolean} [fromVote] 是否由重开投票收口触发
    */
   backToLobby(fromVote) {
+    if (this._syncing || this._recovering || this._mutating || this._resetting) return;
+    if (!fromVote && this._finishWrite) {
+      const pending = this._finishWrite;
+      pending.then(() => {
+        if (this._unloaded || pending !== this._finishWrite) return;
+        this._finishWrite = null;
+        this.backToLobby(false);
+      });
+      return;
+    }
     this.clearTimer();
     this.resetTurnUI();
     // 对局中只允许投票收口这条路进来：结算弹层的「再来一局」不能在对局中途
@@ -12094,54 +12200,62 @@ Page(withTapSound({
       this.refresh('牌局还没结束，不能回到房间');
       return;
     }
+    if (st && st.gameOver && this.room && !this._spectating) {
+      this.room.seats = this.nextRoomSeats();
+      this.room.hostUid = this.room.seats[0].uid;
+    }
     const seat = this.resolveMySeat(this.room && this.room.seats);
     const spectating = this._spectating || seat < 0;
     if (!spectating) this.mySeat = seat;
 
-    this.state = null;
-    this.ui.screen = 'room';
-    this.ui.selectedGems = [];
-    this.ui.discardPlan = [];
-    this.ui.detail = null;
-    this.ui.showReserved = false;
-    this.ui.showPlayerDetail = false;
-    this.ui.showLobby = false;
+    const enter = () => {
+      this.invalidatePoll();
+      this.state = null;
+      this.ui.screen = 'room';
+      this.ui.selectedGems = [];
+      this.ui.discardPlan = [];
+      this.ui.detail = null;
+      this.ui.showReserved = false;
+      this.ui.showPlayerDetail = false;
+      this.ui.showLobby = false;
+    };
     if (spectating) {
+      enter();
       this.refresh('已回到房间，继续观战');
-      this.saveSession();
       this.startCloudPolling();
       return;
     }
     if (fromVote) {
       // 投票收口：整桌重置，所有人 ready 清空（房主与机器人恒就绪），回大厅重新准备
-      const seats = (this.room.seats || []).map(function (s, i) {
+      const seats = this.nextRoomSeats().map(function (s, i) {
         return Object.assign({}, s, { index: i, ready: i === 0 || !!s.isAI });
       });
-      this.room.seats = seats;
-      this.room.status = 'lobby';
-      this.refresh('投票通过，回到房间重新准备');
-      this.saveSession();
-      if (!R.hasCloud()) return;
-      const that = this;
-      R.cloudResetRoom(this._cloudCode, seats, this._roomVersion || 1).then(function (res) {
-        if (that._unloaded) return;
-        if (res.ok) {
-          that._roomVersion = res.version;
-          that._cloudVersion = 0;
-          return;
-        }
-        // 房间行已回 lobby，但牌局标记没写上：其他设备收不到「回大厅」信号。
-        // 房主这边必须把版本号同步上，否则下一轮 pollCloud 会因房间行
-        // status==='playing' 的旧缓存把本地重新拉回已结束的牌桌。
-        if (res.version) that._roomVersion = res.version;
-        if (!res.offline) {
-          that.ui.roomNotice = res.error || '回大厅同步失败';
-          that.refresh('');
-        }
+      const finish = () => {
+        this._resetVoteHandled = String(st.resetVote.id || '');
+        enter();
+        this._cloudVersion = 0;
+        this.room.seats = seats;
+        this.room.hostUid = seats[0].uid;
+        this.mySeat = 0;
+        this.room.status = 'lobby';
+        this.refresh('投票通过，回到房间重新准备');
+        this.saveSession();
+        this.startCloudPolling();
+      };
+      if (!R.hasCloud()) { finish(); return; }
+      const code = this._cloudCode, epoch = this.invalidatePoll();
+      this._resetting = true;
+      R.cloudResetRoom(code, seats, this._roomVersion || 1).then(async res => {
+        if (res.conflict) res = await R.cloudPullRoom(code).then(r => ({ ok: false, version: r.version }));
+        if (this._unloaded || this._epoch !== epoch || this._cloudCode !== code) return;
+        if (res.version) this._roomVersion = res.version;
+        if (!res.ok) this.refresh(res.error || '回房间同步失败，正在重试');
+        this._resetting = false;
+        if (res.ok) finish();
       });
-      this.startCloudPolling();
       return;
     }
+    enter();
     // 结算后：只置自己为已准备，本地先反映再写云端
     const mine = this.room && this.room.seats && this.room.seats[seat];
     if (mine) mine.ready = true;
@@ -12149,7 +12263,7 @@ Page(withTapSound({
     this.saveSession();
     if (!R.hasCloud()) return;
     const that = this;
-    R.cloudSetSeat(this._cloudCode, seat, { ready: true }).then(function (res) {
+    R.cloudSetSeat(this._cloudCode, seat, { ready: true }, this.profile.uid).then(function (res) {
       if (that._unloaded) return;
       if (res.ok) { that._roomVersion = res.version; return; }
       // 冲突时让下一轮轮询把真实席位拉回来，不在这里重试
@@ -12175,7 +12289,7 @@ Page(withTapSound({
    */
   onToggleAutoPlay() {
     const s = this.state;
-    if (!s || s.gameOver) return;
+    if (!s || s.gameOver || this._spectating || this.gameLocked()) return;
     if (this.ui.screen !== 'game') return;
     // 只有联机局需要托管：人机局本来就全是 AI，托管没有意义
     if (!(this.mode === 'room' && this.room)) {
@@ -12198,9 +12312,9 @@ Page(withTapSound({
     this.refresh('');
     this.pushCloudState();
     // 托管时若正好轮到自己，立刻让 AI 走一手，不让别人干等
-    if (p.autoPlay && s.current === seat) {
-      const that = this;
-      setTimeout(function () { that.runAi(true); }, 420);
+    if (s.current === seat) {
+      this.clearTimer();
+      if (needsAutoPlay(s, this.aiContext())) this.scheduleAi(420);
     }
   },
 
@@ -12212,19 +12326,17 @@ Page(withTapSound({
    *  - 联机局中途退出不能让牌局停摆（其他玩家还在等），所以把这个席位
    *    转成机器人继续打，其余玩家的体验才不被一个人拖住。
    *
-   * 联机投降的关键约束：**只有房主负责推进托管**。
-   * `needsAutoPlay` 在云端模式下对非房主返回 false，避免多台设备同时
-   * 替同一个席位出牌。因此这里先改本地席位再推送快照：
-   *  - 房主投降：自己仍是房主，推送后由本机（已回大厅但轮询仍在）继续托管；
-   *  - 非房主投降：只能推送席位与快照，之后由房主的设备接管该席位。
+   * 快照确认后才离场。剩余真人按固定席位顺序选出唯一代打端，回房时再换位。
    */
   onQuitGame() {
+    if (this._spectating) { this.exitSpectate('已退出观战'); return; }
     const s = this.state;
     if (!s || this.ui.screen !== 'game') return;
     const isRoom = this.mode === 'room' && !!this.room;
     const that = this;
 
     const doQuit = function () {
+      if (!that.state || that.state.gameId !== s.gameId || that.state.gameOver) return;
       if (!isRoom) {
         // 人机局：放弃本局，回大厅。不写战绩（没打完就不算一场）。
         that.quitToHome('已放弃本局');
@@ -12232,26 +12344,22 @@ Page(withTapSound({
       }
 
       // 联机局：本席位转机器人托管，牌局继续
-      const seat = that.mySeat || 0;
-      const p = s.players[seat];
-      if (p) {
+      const seat = that.mySeat;
+      that.changeGame(function (latest) {
+        const p = latest.players[seat];
+        if (!p || p.isAI || (p.uid && p.uid !== that.profile.uid)) return false;
         p.isAI = true;
         p.type = 'bot';
         p.joined = false;
-        // 名字保留原昵称，玩家回来还能认出「这是谁在托管」；
-        // 席位条会按 isAI 显示机器人语义
-      }
-      // 席位表同步一份，房间大厅里也显示为机器人
-      if (that.room && that.room.seats && that.room.seats[seat]) {
-        that.room.seats[seat].isAI = true;
-        that.room.seats[seat].joined = false;
-      }
-      that.pushCloudState();
-      if (R.hasCloud() && that._cloudCode) {
-        R.cloudUpdateSeats(that._cloudCode, that.room.seats, that._roomVersion || 1)
-          .then(function (res) { if (res.ok) that._roomVersion = res.version; });
-      }
-      that.quitToHome('已投降 · 该席位由机器人托管');
+        p.autoPlay = false;
+        if (latest.resetVote && latest.resetVote.status === 'open') latest.resetVote = null;
+        return true;
+      }, '', function (latest) {
+        if (R.hasCloud() && that._cloudCode && latest.players.every(p => p.isAI)) {
+          R.cloudUpdateRoom(that._cloudCode, { status: 'ended' }, that._roomVersion);
+        }
+        that.quitToHome('已投降 · 该席位由机器人托管');
+      });
     };
 
     if (typeof wx === 'undefined' || !wx.showModal) { doQuit(); return; }
